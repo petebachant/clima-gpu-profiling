@@ -31,3 +31,10 @@ items --- warp shuffling, fusing redundant reads and writes --- are what RRTMGP
 Scripts were retired with their stages in the same pass, which is why a script
 named in a closed section of `docs/learnings.md` may not be on `main`. The tag
 is where it still runs.
+
+`radiation-memory`'s four raw Nsight Compute CSV exports were dropped at the
+same time: 11.6 MB of per-kernel rows, against the 60 KB `stats.json` that
+every one of that document's value markers actually reads. That is the storage
+rule in `AGENTS.md` applied to its own output --- the derived statistics are the
+record, the raw export is a cache --- and the `.ncu-rep` files they came from
+are still in DVC, so `ncu --csv` regenerates them.
