@@ -1,0 +1,266 @@
+caps = ["uncapped", "capped"]
+config_file = "ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml"
+float_type = "Float32"
+has_implicit_path = true
+n_substeps_quad = 2
+note = "Each configuration calls the live `set_environment_1m_tendency!` on one simulation state, so the configurations differ by the thread order and the register cap and no two runs are differenced. `vertical` is `DataLayouts.NoMask()`, the order the launch uses unasked: the parent layout's own, with the vertical fastest, so a warp is 32 levels of one column. `level_aligned` is `DataLayouts.LevelAlignedOrder()`, which gives a warp the cells of one level. Both mark every point active and evaluate the same function at the same cells with no reduction between them, so they must agree to the bit; bitwise_identical is that check, taken on the production field's own storage reinterpreted as integers so a NaN cannot pass as equal. The device drifts during a run, so the configurations are interleaved: one round visits all four, the visiting order rotates each round, and an effect is the median of the per-round differences. resolved is a two-sided sign test on those differences at p < 0.01 rather than a comparison against a spread, because the drift sets the spread and one contended round can reverse a single difference without putting the effect in doubt; rounds_agreeing and sign_test_p carry the test and differences_ms the differences themselves. Figures outside `configs` describe `combined`, both treatments against neither. order_effect and cap_effect give each one at both settings of the other, and interaction_ms is combined less the sum of the two measured in isolation -- negative where the treatments compete for the registers they both act through. exactness compares every configuration with the uncapped vertical one: the order is exact by construction, while a cap changes codegen and so which multiply-adds are contracted. window_saved_ms scales the per-call figure by the calls a step makes and the 120 steps the profile covers. The guard the order collects is live on both paths, since `mode` binds the positional argument ahead of `args...`."
+orders = ["vertical", "level_aligned"]
+rounds = 31
+steps = 120
+warmup_steps = 3
+
+[explicit]
+additive_ms = 2.2045117802917957
+baseline_ms = 9.030912071466446
+bitwise_identical = true
+both_ms = 6.825568154454231
+calls_per_step = 2
+interaction_ms = 0.03331201151013374
+interaction_pct_of_combined = 1.4885895677831904
+resolved = true
+saved_ms_per_call = 2.2378237918019295
+saved_pct = 24.779598938543867
+values_compared = 7766016
+values_differing = 0
+window_saved_ms = 537.0777100324631
+worst_abs_difference = 0.0
+
+    [explicit.cap_effect.level_aligned]
+    differences_ms = [1.4049289748072624, 0.9205108508467674, 1.0998072102665901, 1.184416003525257, 1.1161924339830875, 1.2458874844014645, 1.2368317693471909, 1.3404153287410736, 0.8963192813098431, 1.0327361524105072, 1.0019834153354168, 0.963231548666954, 0.9394879452884197, 0.96924789249897, 0.9165438823401928, 0.9689601138234138, 0.9962557815015316, 0.9957761503756046, 1.0069441050291061, 1.0176957584917545, 1.0382398031651974, 0.9913919493556023, 1.0542720556259155, 1.0696961544454098, 0.9856000542640686, 0.8415998890995979, 1.0176002979278564, 0.9756479412317276, 0.985695980489254, 0.9637116454541683, 1.0303361341357231]
+    max_ms = 1.4049289748072624
+    median_ms = 1.0019834153354168
+    min_ms = 0.8415998890995979
+    pct = 12.81287819475948
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+    [explicit.cap_effect.vertical]
+    differences_ms = [1.2750085443258286, 1.3314252719283104, 1.056351698935032, 1.2047039344906807, 1.0230084881186485, 1.1668801307678223, 1.0887682437896729, 2.0133117213845253, 1.080160029232502, 0.9624641388654709, 0.9257281199097633, 0.8603837341070175, 0.9945277124643326, 0.8838064968585968, 0.9591998532414436, 0.9086392819881439, 0.9525436908006668, 0.9570233523845673, 0.9549446403980255, 0.9236801415681839, 0.7930872961878777, 0.9909765794873238, 0.9556794539093971, 0.8889604359865189, 0.9044483304023743, 1.0396484285593033, 1.0243840515613556, 0.9660162031650543, 0.9589120745658875, 0.962335616350174, 0.9657600894570351]
+    max_ms = 2.0133117213845253
+    median_ms = 0.9624641388654709
+    min_ms = 0.7930872961878777
+    pct = 10.657441144914007
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+    [explicit.combined]
+    differences_ms = [3.0746571719646454, 2.9055681079626083, 2.545439638197422, 2.594592049717903, 2.518464345484972, 2.7173119597136974, 2.6581119745969772, 3.0616633594036102, 2.2217282094061375, 2.2525442764163017, 2.1545602940022945, 2.146495506167412, 2.247039694339037, 2.129887230694294, 2.1843835711479187, 2.2398079745471478, 2.247647847980261, 2.2378237918019295, 2.1807365119457245, 2.236992120742798, 2.1951678209006786, 2.1552322432398796, 2.2474871948361397, 2.2249603644013405, 2.240351866930723, 2.204000484198332, 2.146271988749504, 2.192447893321514, 2.1732477471232414, 2.1978230215609074, 2.249408047646284]
+    max_ms = 3.0746571719646454
+    median_ms = 2.2378237918019295
+    min_ms = 2.129887230694294
+    pct = 24.779598938543867
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+    [explicit.configs."capped/level_aligned"]
+    ms = 6.825568154454231
+    ms_max = 8.285504765808582
+    ms_min = 6.722752004861832
+
+    [explicit.configs."capped/vertical"]
+    ms = 8.084416389465332
+    ms_max = 9.979967959225178
+    ms_min = 8.022591471672058
+
+    [explicit.configs."uncapped/level_aligned"]
+    ms = 7.820127531886101
+    ms_max = 9.585248306393623
+    ms_min = 7.714176084846258
+
+    [explicit.configs."uncapped/vertical"]
+    ms = 9.030912071466446
+    ms_max = 11.254976503551006
+    ms_min = 8.946751244366169
+
+    [explicit.exactness."capped/level_aligned"]
+    bitwise_identical = true
+    values_compared = 7766016
+    values_differing = 0
+    worst_abs_difference = 0.0
+
+    [explicit.exactness."capped/vertical"]
+    bitwise_identical = true
+    values_compared = 7766016
+    values_differing = 0
+    worst_abs_difference = 0.0
+
+    [explicit.exactness."uncapped/level_aligned"]
+    bitwise_identical = true
+    values_compared = 7766016
+    values_differing = 0
+    worst_abs_difference = 0.0
+
+    [explicit.exactness."uncapped/vertical"]
+    bitwise_identical = true
+    values_compared = 7766016
+    values_differing = 0
+    worst_abs_difference = 0.0
+
+    [explicit.order_effect.capped]
+    differences_ms = [1.7996486276388168, 1.574142836034298, 1.4890879392623901, 1.3898881152272224, 1.4954558573663235, 1.5504318289458752, 1.5693437308073044, 1.048351638019085, 1.1415681801736355, 1.2900801375508308, 1.2288321740925312, 1.2861117720603943, 1.2525119818747044, 1.2460807338356972, 1.225183717906475, 1.3311686925590038, 1.295104157179594, 1.2808004394173622, 1.225791871547699, 1.313311979174614, 1.402080524712801, 1.1642556637525558, 1.2918077409267426, 1.3359999284148216, 1.335903536528349, 1.1643520556390285, 1.1218879371881485, 1.2264316901564598, 1.214335672557354, 1.2354874052107334, 1.283647958189249]
+    max_ms = 1.7996486276388168
+    median_ms = 1.2861117720603943
+    min_ms = 1.048351638019085
+    pct = 15.908529572231151
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+    [explicit.order_effect.uncapped]
+    differences_ms = [1.669728197157383, 1.985057257115841, 1.445632427930832, 1.410176046192646, 1.4022719115018845, 1.471424475312233, 1.4212802052497864, 1.7212480306625366, 1.3254089280962944, 1.2198081240057945, 1.1525768786668777, 1.1832639575004578, 1.3075517490506172, 1.160639338195324, 1.267839688807726, 1.270847860723734, 1.2513920664787292, 1.2420476414263248, 1.1737924069166183, 1.2192963622510433, 1.1569280177354813, 1.1638402938842773, 1.1932151392102242, 1.1552642099559307, 1.2547518126666546, 1.362400595098734, 1.1286716908216476, 1.2167999520897865, 1.1875517666339874, 1.234111376106739, 1.219071913510561]
+    max_ms = 1.985057257115841
+    median_ms = 1.2420476414263248
+    min_ms = 1.1286716908216476
+    pct = 13.753291268892182
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+[implicit]
+additive_ms = -0.7572476752102375
+baseline_ms = 4.113855771720409
+bitwise_identical = true
+both_ms = 4.374656360596418
+calls_per_step = 6
+interaction_ms = 0.26799924671649933
+interaction_pct_of_combined = -54.777742984601005
+resolved = true
+saved_ms_per_call = -0.4892484284937382
+saved_pct = -11.892697645283151
+values_compared = 7766016
+values_differing = 0
+window_saved_ms = -352.2588685154915
+worst_abs_difference = 0.0
+
+    [implicit.cap_effect.level_aligned]
+    differences_ms = [0.24361582472920418, 0.43977610766887665, 0.3428477793931961, 0.39427168667316437, 0.17254380509257317, 0.4000319167971611, 0.3736964426934719, 0.33795228227972984, 0.32320013269782066, 0.33855997025966644, 0.4167361184954643, 0.3604479134082794, 0.378304161131382, 0.3436161205172539, 0.3992961719632149, 0.6590397097170353, 0.18208008259534836, 0.19411230459809303, 0.19987160339951515, 0.20160013809800148, 0.17305556684732437, 0.2099522389471531, 0.26831962168216705, 0.20556803792715073, 0.2096639946103096, 0.2769278362393379, 0.18284795805811882, 0.22185593843460083, 0.13990327715873718, 0.1602238044142723, 0.21104002371430397]
+    max_ms = 0.6590397097170353
+    median_ms = 0.26831962168216705
+    min_ms = 0.13990327715873718
+    pct = 5.415224508634059
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+    [implicit.cap_effect.vertical]
+    differences_ms = [0.29945606365799904, 0.17939181998372078, 0.20201550796627998, 0.05747238174080849, 0.2752002328634262, 0.019679777324199677, 0.08041597902774811, 0.15644822269678116, 0.11513615027070045, 0.1190081238746643, 0.10911980643868446, 0.08873594924807549, 0.03196811303496361, 0.10751979425549507, 0.03632018342614174, 0.3430724609643221, 0.04403200000524521, 0.08700788021087646, 0.028095906600356102, 0.07587182335555553, 0.12278417125344276, 0.07580826058983803, 0.05484791472554207, 0.10038400068879128, 0.07587182335555553, 0.09747175499796867, 0.09104004129767418, 0.08956808596849442, 0.045344000682234764, 0.11247978545725346, 0.08428818546235561]
+    max_ms = 0.3430724609643221
+    median_ms = 0.08956808596849442
+    min_ms = 0.019679777324199677
+    pct = 2.1772296098518096
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+    [implicit.combined]
+    differences_ms = [-0.28598401695489883, -0.284767709672451, -0.3336966037750244, -0.42953575029969215, -0.4776320420205593, -0.4892484284937382, -0.42147189378738403, -0.4353919066488743, -0.42428774759173393, -0.47606369480490685, -0.4759039729833603, -0.4426240921020508, -0.452511478215456, -0.43667200952768326, -0.44006388634443283, -0.18777605146169662, -0.7027196697890759, -0.7213761564344168, -0.6818561814725399, -0.6831041537225246, -0.6645121611654758, -0.6471679080277681, -0.666528008878231, -0.6498561706393957, -0.6828161422163248, -0.6359042599797249, -0.6889598444104195, -0.6927999202162027, -0.7279044948518276, -0.6650562863796949, -0.6621121428906918]
+    max_ms = -0.18777605146169662
+    median_ms = -0.4892484284937382
+    min_ms = -0.7279044948518276
+    pct = -11.892697645283151
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+    [implicit.configs."capped/level_aligned"]
+    ms = 4.374656360596418
+    ms_max = 4.959360230714083
+    ms_min = 4.279232118278742
+
+    [implicit.configs."capped/vertical"]
+    ms = 3.8438078481703997
+    ms_max = 4.379231948405504
+    ms_min = 3.5458561033010483
+
+    [implicit.configs."uncapped/level_aligned"]
+    ms = 4.954912234097719
+    ms_max = 5.268000066280365
+    ms_min = 4.48662368580699
+
+    [implicit.configs."uncapped/vertical"]
+    ms = 4.113855771720409
+    ms_max = 4.673376213759184
+    ms_min = 3.618815913796425
+
+    [implicit.exactness."capped/level_aligned"]
+    bitwise_identical = true
+    values_compared = 7766016
+    values_differing = 0
+    worst_abs_difference = 0.0
+
+    [implicit.exactness."capped/vertical"]
+    bitwise_identical = true
+    values_compared = 7766016
+    values_differing = 0
+    worst_abs_difference = 0.0
+
+    [implicit.exactness."uncapped/level_aligned"]
+    bitwise_identical = true
+    values_compared = 7766016
+    values_differing = 0
+    worst_abs_difference = 0.0
+
+    [implicit.exactness."uncapped/vertical"]
+    bitwise_identical = true
+    values_compared = 7766016
+    values_differing = 0
+    worst_abs_difference = 0.0
+
+    [implicit.order_effect.capped]
+    differences_ms = [-0.5854400806128979, -0.4641595296561718, -0.5357121117413044, -0.48700813204050064, -0.7528322748839855, -0.5089282058179379, -0.5018878728151321, -0.5918401293456554, -0.5394238978624344, -0.5950718186795712, -0.5850237794220448, -0.5313600413501263, -0.4844795912504196, -0.5441918037831783, -0.47638406977057457, -0.5308485124260187, -0.7467516697943211, -0.8083840366452932, -0.709952088072896, -0.7589759770780802, -0.7872963324189186, -0.7229761686176062, -0.7213759236037731, -0.750240171328187, -0.7586879655718803, -0.7333760149776936, -0.7799998857080936, -0.7823680061846972, -0.7732484955340624, -0.7775360718369484, -0.7464003283530474]
+    max_ms = -0.4641595296561718
+    median_ms = -0.709952088072896
+    min_ms = -0.8083840366452932
+    pct = -18.47002025376538
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+    [implicit.order_effect.uncapped]
+    differences_ms = [-0.529599841684103, -0.7245438173413277, -0.6765443831682205, -0.8238074369728565, -0.6501758471131325, -0.8892803452908993, -0.7951683364808559, -0.7733441889286041, -0.7474878802895546, -0.8146236650645733, -0.8926400914788246, -0.8030720055103302, -0.830815639346838, -0.7802881300449371, -0.8393600583076477, -0.8468157611787319, -0.8847997523844242, -0.9154884610325098, -0.881727784872055, -0.8847042918205261, -0.8375677280128002, -0.8571201469749212, -0.9348476305603981, -0.8554242085665464, -0.8924801368266344, -0.9128320962190628, -0.8718078024685383, -0.9146558586508036, -0.8678077720105648, -0.8252800907939672, -0.8731521666049957]
+    max_ms = -0.529599841684103
+    median_ms = -0.8468157611787319
+    min_ms = -0.9348476305603981
+    pct = -20.584478605203863
+    resolved = true
+    rounds_agreeing = 31
+    rounds_compared = 31
+    sign_consistent = true
+    sign_test_p = 9.313225746154785e-10
+
+# The SHAs, the GPU index and `dirty` are what
+# `scripts/measure-order-and-cap.jl` now records for itself; they were filled in
+# by hand here because this run predates that, from its own log and the
+# submodule state it ran against. `filed_on`, `run_log` and `note` are filing
+# notes and have no counterpart in a fresh run.
+[provenance]
+measured_on = "2026-11-27"
+filed_on = "2026-11-30"
+gpu_index = "5"
+run_log = "order-and-cap-run.txt"
+dirty = []
+ClimaCore_jl_mod = "e8e7d691f7d48799327ea2d1025eb700e25bf542"
+ClimaAtmos_jl_mod = "883615e0f27e7c5d759c167dbf0ecf9c841df236"
+ClimaCoupler_jl_mod = "b2fdc7a727858e88746b528a67373835da96a9e6"
+note = "Measured against committed, pushed submodule branches `pb/order-and-cap`; the superproject pointers were not advanced, so `record-treatment` did not describe this run."

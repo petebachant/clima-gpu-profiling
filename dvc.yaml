@@ -1310,6 +1310,59 @@ stages:
     frozen: true
     desc: Automatically generated from the 'sgs-thread-order/values' stage in
       calkit.yaml. Changes made here will be overwritten.
+  order-and-cap/order-and-cap:
+    cmd: calkit scheduler batch --name order-and-cap/order-and-cap --environment
+      clima --dep scripts/measure-order-and-cap.jl --dep
+      scripts/run-julia-script.sh --dep ClimaAtmos.jl-mod/src --dep
+      ClimaCore.jl-mod/src --dep ClimaCore.jl-mod/ext --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl --dep
+      ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
+      --dep ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml
+      --dep .calkit/env-locks/clima --out
+      results/experiments/order-and-cap/order-and-cap.toml --option --gpus=1
+      --option --time=120 --
+      .calkit/markdown/docs/experiments/order-and-cap.md/order-and-cap.sh
+    deps:
+      - .calkit/markdown/docs/experiments/order-and-cap.md/order-and-cap.sh
+      - scripts/measure-order-and-cap.jl
+      - scripts/run-julia-script.sh
+      - ClimaAtmos.jl-mod/src
+      - ClimaCore.jl-mod/src
+      - ClimaCore.jl-mod/ext
+      - ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl
+      - ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
+      - ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml
+      - .calkit/env-locks/clima
+    outs:
+      - results/experiments/order-and-cap/order-and-cap.toml:
+          cache: false
+          persist: true
+      - .calkit/scheduler/logs/order-and-cap/order-and-cap.out:
+          cache: false
+          persist: true
+    frozen: true
+    desc: Automatically generated from the 'order-and-cap/order-and-cap' stage
+      in calkit.yaml. Changes made here will be overwritten.
+  order-and-cap/values:
+    cmd: calkit xenv -n py --no-check -- python
+      .calkit/markdown/docs/experiments/order-and-cap.md/values.py
+    deps:
+      - .calkit/markdown/docs/experiments/order-and-cap.md/values.py
+      - results/experiments/order-and-cap/order-and-cap.toml
+      - results/summary.json
+      - results/null-census.json
+      - results/docs/auto-register-cap.json
+      - results/docs/sgs-thread-order.json
+      - .calkit/env-locks/py
+    outs:
+      - results/docs/order-and-cap.json:
+          cache: false
+          persist: false
+    frozen: true
+    desc: Automatically generated from the 'order-and-cap/values' stage in
+      calkit.yaml. Changes made here will be overwritten.
   radiation-phase-split/phases:
     cmd: calkit scheduler batch --name radiation-phase-split/phases
       --environment clima --dep scripts/measure-radiation-phase-registers.jl

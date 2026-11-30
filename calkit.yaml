@@ -1384,6 +1384,24 @@ pipeline:
       # arm pair profiled last and now holds the register cap's. Re-running
       # either would restate the experiment against a different treatment.
       frozen: true
+    order-and-cap:
+      kind: markdown
+      target_path: docs/experiments/order-and-cap.md
+      environment: py
+      # The 2x2 that sgs-thread-order and auto-register-cap left open: neither
+      # lever cleared the wall-clock null floor alone, and the reorder moves the
+      # register count the cap sets, so they had to be measured at both settings
+      # of each other rather than as one combined arm.
+      # Frozen on main the day it was filed. The measurement ran against the
+      # pb/order-and-cap branches of ClimaCore.jl-mod and ClimaAtmos.jl-mod,
+      # recorded in the TOML's [provenance] table, and the superproject pointers
+      # were never advanced to them -- so its own stage is stale on code the
+      # measurement was not taken with, and a run would spend a reservation
+      # restating it against whatever the arms hold. The values stage is stale
+      # for a second reason: it reads results/summary.json for the device span,
+      # which holds whichever arm pair profiled last. Re-measure by checking
+      # those two branches back in and tagging, not by thawing this.
+      frozen: true
     radiation-phase-split:
       kind: markdown
       target_path: docs/experiments/radiation-phase-split.md
