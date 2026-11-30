@@ -1186,6 +1186,17 @@ pipeline:
         - path: results/null-record/provenance.json
           storage: git
 
+    upstream-drift:
+      # Reports git state, which DVC cannot hash, so declaring inputs would not
+      # keep it honest -- the same reason record-treatment always runs. It is
+      # CPU-only, fetches origin/main for each submodule, and takes seconds.
+      always_run: true
+      kind: python-script
+      environment: py
+      script_path: scripts/upstream-drift.py
+      outputs:
+        - path: results/upstream-drift.json
+          storage: git
     export-kernel-resources:
       kind: python-script
       environment: py
@@ -1384,6 +1395,14 @@ pipeline:
       # arm pair profiled last and now holds the register cap's. Re-running
       # either would restate the experiment against a different treatment.
       frozen: true
+    readme:
+      kind: markdown
+      target_path: README.md
+      environment: py
+      # The project's front page and its hub landing page, generated so it
+      # shows the current bottleneck and the drift against upstream rather
+      # than prose someone has to remember to update. Live on main, unlike the
+      # experiment documents: being current is the whole point of it.
     order-and-cap:
       kind: markdown
       target_path: docs/experiments/order-and-cap.md

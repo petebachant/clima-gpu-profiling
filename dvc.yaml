@@ -431,6 +431,18 @@ stages:
     always_changed: true
     desc: Automatically generated from the 'snapshot-tag-records' stage in
       calkit.yaml. Changes made here will be overwritten.
+  upstream-drift:
+    cmd: calkit xenv -n py --no-check -- python scripts/upstream-drift.py
+    deps:
+      - scripts/upstream-drift.py
+      - .calkit/env-locks/py
+    outs:
+      - results/upstream-drift.json:
+          cache: false
+          persist: false
+    always_changed: true
+    desc: Automatically generated from the 'upstream-drift' stage in
+      calkit.yaml. Changes made here will be overwritten.
   export-kernel-resources:
     cmd: calkit xenv -n py --no-check -- python
       scripts/export-kernel-resources.py
@@ -1310,6 +1322,22 @@ stages:
     frozen: true
     desc: Automatically generated from the 'sgs-thread-order/values' stage in
       calkit.yaml. Changes made here will be overwritten.
+  readme/values:
+    cmd: calkit xenv -n py --no-check -- python
+      .calkit/markdown/README.md/values.py
+    deps:
+      - .calkit/markdown/README.md/values.py
+      - results/upstream-drift.json
+      - results/summary.json
+      - results/top-kernels.csv
+      - results/null-census.json
+      - .calkit/env-locks/py
+    outs:
+      - results/docs/readme.json:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'readme/values' stage in calkit.yaml.
+      Changes made here will be overwritten.
   order-and-cap/order-and-cap:
     cmd: calkit scheduler batch --name order-and-cap/order-and-cap --environment
       clima --dep scripts/measure-order-and-cap.jl --dep
