@@ -443,6 +443,25 @@ stages:
     always_changed: true
     desc: Automatically generated from the 'upstream-drift' stage in
       calkit.yaml. Changes made here will be overwritten.
+  upstream-baseline:
+    cmd: calkit xenv -n py --no-check -- python
+      scripts/fetch-buildkite-baseline.py --since 2026-11-24
+    deps:
+      - scripts/fetch-buildkite-baseline.py
+      - .calkit/env-locks/py
+    outs:
+      - results/upstream-baseline.json:
+          cache: false
+          persist: false
+      - results/upstream-baseline/sypd.txt:
+          cache: false
+          persist: false
+      - results/upstream-baseline/walltime_per_step.txt:
+          cache: false
+          persist: false
+    always_changed: true
+    desc: Automatically generated from the 'upstream-baseline' stage in
+      calkit.yaml. Changes made here will be overwritten.
   export-kernel-resources:
     cmd: calkit xenv -n py --no-check -- python
       scripts/export-kernel-resources.py
