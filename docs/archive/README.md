@@ -14,3 +14,20 @@ The g-point experiments were retired because their subject is upstream:
 RRTMGP #637 landed as squash `97f93cb9`, and #644 and #646 then replace the
 grouped optics, sweep and reduction kernels with one fused kernel per band. The
 code these documents measure exists in neither arm any more.
+
+A second batch arrived the same day, from the other direction: documents that
+had no stage building them at all. Calkit reports that as an error for question
+evidence, and these were not cited by a question, so nothing checked them
+against the pipeline --- the state the whole Markdown-stage mechanism exists to
+prevent. The parameter-fold trilogy (`fold-decision-rule`, `fold-compile-cost`,
+`val-fold-scope`) and `sedimentation-velocity-fold` are closed: the fold is
+upstream in both arms, so it is no longer any arm's advantage.
+`climacore-pr2598-report` records a fault that stopped reproducing when #2598
+merged. `ci-kernel-gate` says in its own first line that nothing in it was
+implemented or validated. `notes.md` was an undated idea list whose live
+items --- warp shuffling, fusing redundant reads and writes --- are what RRTMGP
+#644 and #646 now do upstream.
+
+Scripts were retired with their stages in the same pass, which is why a script
+named in a closed section of `docs/learnings.md` may not be on `main`. The tag
+is where it still runs.

@@ -2,7 +2,7 @@
 
 The Chen 2022 snow fall speed became the ClimaAtmos default in the 2026-10-30 re-baseline, and the sedimentation call site hands its coefficients to the kernel as runtime structs.
 Wrapping them in `Val` sheds registers exactly as the parameter fold does everywhere else, and it bought almost nothing end to end.
-That combination is the point of the experiment: [the fold decision rule](../fold-decision-rule.md) could not separate occupancy headroom from device share, because every site it had measured confounded the two, and this one separates them.
+That combination is the point of the experiment: [the fold decision rule](fold-decision-rule.md) could not separate occupancy headroom from device share, because every site it had measured confounded the two, and this one separates them.
 
 Numbers come from `results/sedimentation-fold.json`, which is a frozen snapshot: it is derived from the shared `results/nsys/*.sqlite`, which the next experiment overwrites, so it carries both arms' refs and both database hashes.
 
@@ -109,7 +109,7 @@ The pair was unresolvable before it ran, which is why it was not worth running â
 
 ## Why it is worth recording anyway: headroom and share come apart
 
-[The fold decision rule](../fold-decision-rule.md) reports that every site which paid started at <!-- calkit value key=paid_warps -->8<!-- /calkit value --> warps per SM and held at least <!-- calkit value key=smallest_paying_pct -->3.4<!-- /calkit value -->% of device time, while every flat site started at <!-- calkit value key=flat_warps -->20 and 32<!-- /calkit value --> warps and held at most <!-- calkit value key=largest_flat_pct -->0.4<!-- /calkit value -->%.
+[The fold decision rule](fold-decision-rule.md) reports that every site which paid started at <!-- calkit value key=paid_warps -->8<!-- /calkit value --> warps per SM and held at least <!-- calkit value key=smallest_paying_pct -->3.4<!-- /calkit value -->% of device time, while every flat site started at <!-- calkit value key=flat_warps -->20 and 32<!-- /calkit value --> warps and held at most <!-- calkit value key=largest_flat_pct -->0.4<!-- /calkit value -->%.
 Two predictors moved together across all four sites, so the record could not say which one was doing the work.
 
 This site splits them.
@@ -126,7 +126,7 @@ Screening in the other order is what produced this experiment.
 ## What it costs in compile time
 
 The fold's price is structural: a runtime value in a type parameter makes a specialization no pkgimage can hold, so whatever it costs to infer and codegen is paid at run time, on every start.
-That cost is measured and priced in [what a parameter fold costs in compile time](../fold-compile-cost.md), which is a document of its own: it is live on main, repricing the open pull request against whatever compiler and stack are current, while the figures in this document come from a frozen snapshot of one pass and must not move.
+That cost is measured and priced in [what a parameter fold costs in compile time](fold-compile-cost.md), which is a document of its own: it is live on main, repricing the open pull request against whatever compiler and stack are current, while the figures in this document come from a frozen snapshot of one pass and must not move.
 
 ## Status
 

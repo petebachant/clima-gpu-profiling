@@ -104,7 +104,7 @@ kernels alone. Both are free to check, so the confound cost nothing in what got
 measured; what it cost was the order to check them in.
 
 A fifth site has since separated them, and it splits the rule in two.
-[The sedimentation velocity fold](experiments/sedimentation-velocity-fold.md) has the occupancy headroom of a flat site here and a smaller share of the device than any of the four, and it still crossed a step on both its kernels and took a sixth off their time.
+[The sedimentation velocity fold](sedimentation-velocity-fold.md) has the occupancy headroom of a flat site here and a smaller share of the device than any of the four, and it still crossed a step on both its kernels and took a sixth off their time.
 So occupancy headroom is what predicts the change in the kernel, and device share is what decides whether the change reaches anything; the flat sites above were flat because they were small, not because their occupancy was already adequate.
 Screen on device share first -- it is free off a profile and it rejects the most candidates -- then run the const-global probe on what survives.
 
@@ -156,7 +156,7 @@ So the fold is at risk on <!-- calkit value key=summary.n_at_risk path=results/f
 That is the rule this adds: **record a fold's distance to the next occupancy step, not just that it crossed one.** A fold landing exactly on a boundary is indistinguishable from a comfortable one in a single profile, and only the second survives a recompile for different hardware.
 Only an upward drift can cost a step, which is why the comparison is against the largest positive move rather than the magnitude.
 
-The limit on all of this is the same one [section 8m](learnings.md) is about: it predicts where work is *placed* on another device, never how long it takes there.
+The limit on all of this is the same one [section 8m](../learnings.md) is about: it predicts where work is *placed* on another device, never how long it takes there.
 Whether these kernels are still latency-bound on an H100 --- more SMs, more bandwidth --- needs the hardware.
 So this can establish that a fold stops paying on sm_86, which is a usable negative result, and cannot establish that one still pays on sm_90.
 

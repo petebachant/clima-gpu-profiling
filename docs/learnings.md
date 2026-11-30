@@ -8,6 +8,11 @@ attempts, and the measurements that are too long to live there.
 Every number below came from a run in this repository. Where a result is a
 single measurement rather than a reproduced one, it says so.
 
+A script named in a closed section may no longer be on `main`: when a subject
+closed, its stage and script were retired along with it. Each is still live at
+the `meas/*` tag that measured it, which is where the reasoning here can be
+re-run; `docs/archive/README.md` says how.
+
 > **Figures belong in experiment documents, not here.** Numbers typed into this
 > file cannot be checked, and the habit produced a published tag citing figures
 > its own results file did not contain, and a headline launch-cost result that
@@ -3143,13 +3148,13 @@ residual past minus the floor is not a small share but two differently-sourced
 runs disagreeing by more than the quantity between them, which
 `sources_inconsistent` now records. Taking `abs()` of it published a sign error
 as a resolved measurement. The reasoning is in
-[the diagnostics cost document](diagnostics-cost.md).
+[the diagnostics cost document](archive/diagnostics-cost.md).
 
 ## 8h. The second null says the floor at this window is a confound, not jitter (2026-10-31)
 
 The fold merged upstream, so re-baselining both arms onto current ClimaAtmos
 made them byte-identical and the pass became a null test for free. That was the
-measurement [the wall-clock conversion document](wall-clock-conversion.md) had
+measurement [the wall-clock conversion document](archive/wall-clock-conversion.md) had
 been asking for, and it came out against the reading that document carried.
 Figures are in `results/null-census.json`, injected into that document, which
 the conversion question cites as its document evidence.
@@ -3181,7 +3186,7 @@ needs.
 The same pass flipped `sampling_resolvable` from false to true and
 `sources_inconsistent` from true to false, because the diagnostics residual
 crossed from negative to positive. Every value marker in [the diagnostics cost
-document](diagnostics-cost.md) rewrote itself correctly, as designed. The prose
+document](archive/diagnostics-cost.md) rewrote itself correctly, as designed. The prose
 between the markers still read "a sampling cost cannot be negative, so that is
 not a small sampling share: it is the two differently-sourced measurements
 disagreeing" --- immediately after a marker rendering a positive residual and a
@@ -3241,14 +3246,14 @@ snow fall speed.
 
 ## 8j. Occupancy headroom and device share are two gates, and the record had them confounded (2026-10-31)
 
-[The fold decision rule](fold-decision-rule.md) stated an honest limit: across
+[The fold decision rule](archive/fold-decision-rule.md) stated an honest limit: across
 the four sites it had measured, every site that paid had low occupancy *and* a
 large share of the device, and every flat site had high occupancy *and* a small
 one. Two predictors moving together, so the record could not say which one was
 doing the work, and the document said as much rather than letting the occupancy
 reading take credit for both.
 
-[The sedimentation velocity fold](experiments/sedimentation-velocity-fold.md)
+[The sedimentation velocity fold](archive/sedimentation-velocity-fold.md)
 separates them. Its kernels have the occupancy headroom of a flat site and a
 smaller share of the device than any site on the record, and the fold crossed an
 occupancy step on both and took a sixth off their time --- an order of magnitude

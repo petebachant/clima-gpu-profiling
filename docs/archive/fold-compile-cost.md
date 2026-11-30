@@ -4,7 +4,7 @@ Folding a parameter set into a type parameter buys registers, and the register s
 This is the other side of that ledger.
 A runtime value in a type parameter makes a specialization no pkgimage can hold, so whatever it costs to infer and codegen that specialization is paid at run time, on every start, rather than once at precompile.
 
-The treatment measured here is the terminal-velocity fold of CliMA/ClimaAtmos.jl#4947, whose register and device-time benefit is recorded in [the sedimentation velocity fold experiment](experiments/sedimentation-velocity-fold.md).
+The treatment measured here is the terminal-velocity fold of CliMA/ClimaAtmos.jl#4947, whose register and device-time benefit is recorded in [the sedimentation velocity fold experiment](sedimentation-velocity-fold.md).
 This document is live on main rather than frozen at a tag, because the cost it reports is a property of the fold against the current compiler and stack rather than a record of one pass, and it is what reprices the open pull request whenever the stack moves.
 That is why it is a document of its own: it was written as a section of the experiment, where its live figures sat beside a frozen snapshot of a different stack.
 
@@ -83,7 +83,7 @@ That is the comparison that matters for a production run, where startup is amort
 ## The registers these bodies show in isolation are not the benefit
 
 One caution on the register columns the results file also carries, which this document deliberately does not quote as a benefit: in isolation these bodies are <!-- calkit value key=regs_min -->32<!-- /calkit value -->-<!-- calkit value key=regs_max -->40<!-- /calkit value --> registers and already at <!-- calkit value key=warps -->16<!-- /calkit value --> warps/SM, so the fold has no occupancy to buy there.
-The benefit is the one measured in [the experiment](experiments/sedimentation-velocity-fold.md), in the fused kernels where these calls are inlined alongside everything else and the register pressure is a kernel's worth rather than a call's.
+The benefit is the one measured in [the experiment](sedimentation-velocity-fold.md), in the fused kernels where these calls are inlined alongside everything else and the register pressure is a kernel's worth rather than a call's.
 
 ## Most of the folded sites discard the fold in this configuration
 
