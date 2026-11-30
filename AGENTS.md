@@ -34,7 +34,7 @@ path=results/experiments/launch-cost/stats.json -->6.74<!-- /calkit value --> us
 
 Values are rewritten from the results file on every run, so the prose cannot
 drift from the calculation, and the rendered numbers stay visible in Git.
-`docs/experiments/launch-cost.md` is the worked example.
+`docs/archive/launch-cost.md` is the worked example.
 
 One experiment, one document under `docs/experiments/`, registered as a
 `kind: markdown` stage and cited from a `calkit.yaml` question so
@@ -55,7 +55,7 @@ evidence with a `section`:
 ```yaml
     evidence:
       - kind: document
-        path: docs/wall-clock-conversion.md
+        path: docs/archive/wall-clock-conversion.md
         section: "What kind of floor: repeats, run order and GPU assignment"
 ```
 
@@ -98,7 +98,7 @@ to read. The markers are long, which makes wrapping a sentence around them the
 natural thing to do, and it is wrong.
 
 Write one sentence per line and let the line run long. No line may begin with a
-marker. `docs/experiments/launch-cost.md` is the worked example.
+marker. `docs/archive/launch-cost.md` is the worked example.
 
 Values are re-injected on every `calkit run`, even when the stage itself is
 skipped as unchanged --- verified by corrupting a value and watching it be
@@ -123,7 +123,7 @@ a cache rather than the record. The stage can regenerate it from the tag, so
 profiles may be garbage-collected (`calkit dvc gc --workspace` after pushing);
 the durable record is the statistics JSON, stored in Git at a few kilobytes.
 
-`launch-cost.md` is the worked example: it declares its own baseline and probe
+`docs/archive/launch-cost.md` is the worked example (retired 2026-11-30, kept for the pattern): it declares its own baseline and probe
 stages, writing under `results/experiments/launch-cost/`, so nothing it cites
 can be overwritten by the next experiment. The write-up it replaced read the
 shared `results/nsys/` paths instead and needed both a freeze and a snapshot

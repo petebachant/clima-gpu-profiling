@@ -621,89 +621,6 @@ pipeline:
       outputs:
         - path: results/kernel-resources.csv
           storage: git
-    compile-time-doc:
-      kind: markdown
-      target_path: docs/compile-time.md
-      environment: py
-      # Live on main, unlike the experiment documents. Its only input is the
-      # committed results/compile-time/compile-time.toml, which the frozen
-      # compile-time-study stage does not regenerate here, so re-running this
-      # cannot restate the experiment against a different run.
-    pass-through-doc:
-      kind: markdown
-      target_path: docs/pass-through.md
-      environment: py
-      # Live on main. It declares a values stage that reads the two results
-      # files its prose quotes, which is what makes the document a pipeline node
-      # rather than hand-written text: it goes stale when they do, and `calkit
-      # run` restates it. One of those files is a snapshot of a measurement's
-      # tag, so the figures do not move when a later pass measures something
-      # else.
-    wave-census-doc:
-      # Frozen 2026-11-22. It imports the state-shift figure from
-      # gpoint-group-count, so it inherits that document's mixed-stack
-      # comparison and has to be unfrozen with it and with both sweeps.
-      frozen: true
-      kind: markdown
-      target_path: docs/experiments/wave-census.md
-      environment: py
-      # Live on main rather than frozen. The template's reason for freezing an
-      # experiment document is that a shared nsys path holds whichever
-      # experiment ran last, so a live document would be regenerated against a
-      # different run. This one reads only committed results files -- the
-      # census, the two g-point sweeps and the longwave document's derived
-      # values -- and never the profile itself, so there is nothing for a later
-      # pass to clobber.
-      #
-      # Its values stage converts TOML to JSON because value markers read JSON
-      # only, and derives the device-time-to-SYPD conversion the prose argues
-      # from. That conversion is anchored on the one case where both ends are
-      # measured, so it cancels the profiling window's length rather than
-      # needing it declared.
-    radiation-mask-layout-doc:
-      kind: markdown
-      target_path: docs/experiments/radiation-mask-layout.md
-      environment: py
-      # Live on main although the stage it reads is frozen. Its only input is
-      # radiation-mask-layout's own results file, which no other experiment
-      # writes, so there is nothing for a later pass to clobber and nothing to
-      # protect with a freeze of its own -- the same position as
-      # group-block-size's document. The sweep is frozen because the type it
-      # needs is no longer in the tree; this write-up renders from the TOML
-      # that pass committed.
-    radiation-register-cap-doc:
-      kind: markdown
-      target_path: docs/experiments/radiation-register-cap.md
-      environment: py
-      # Live on main. Its only input is radiation-register-cap's own results
-      # file, which no other experiment writes, so a later pass cannot restate
-      # this document against a different run -- the reason group-block-size's
-      # document below needs no freeze either. The sweep stage upstream of it
-      # IS frozen, because the budgets it chose now ship and its uncapped arm
-      # no longer exists in the tree; this document renders from the TOML that
-      # pass committed.
-      #
-      # Its values stage converts that TOML to JSON because value markers read
-      # JSON only, and derives the per-kernel optima and the composition
-      # residuals the prose argues from -- including the two mixed pairs that
-      # ship, which are predicted from the single-kernel columns rather than
-      # timed. radiation-mask-layout's `cap_only` arm times them directly.
-    sgs-substep-cost:
-      kind: markdown
-      target_path: docs/experiments/sgs-substep-cost.md
-      environment: py
-      # Declares its own GPU stage, per the template, because it is the first
-      # experiment to take ClimaAtmos.jl-mod/src as an input: the closure it
-      # measures is that code, so a microphysics edit moves the answer and has
-      # to restale it.
-      #
-      # Frozen on main, live at meas/2026-11-14-sgs-substep-cost. The split it
-      # measures is a property of the closure as it stood: every microphysics
-      # edit after it restales the sweep, and re-running it would spend 90
-      # minutes restating the experiment against a different kernel while the
-      # documents that quote the split render from the working tree. Re-measure
-      # by tagging a new experiment.
-      frozen: true
     cloud-mask-census:
       kind: markdown
       target_path: docs/experiments/cloud-mask-census.md
@@ -730,34 +647,6 @@ pipeline:
       # arm pair this experiment measured and will not after the next pass.
       # Tag before unfreezing; see register-cap-filter, which cross-checks
       # against this census and is frozen for the same reason.
-      frozen: true
-    register-cap-filter:
-      kind: markdown
-      target_path: docs/experiments/register-cap-filter.md
-      environment: py
-      # Frozen on main, live at meas/2026-11-17-register-cap-filter. The census
-      # this document declares depends on ClimaCore.jl-mod/ext and on the mod
-      # arm's manifest, both of which the CM #852 stack moved, so a run would
-      # regenerate the filter curve -- and the cross-check against
-      # results/experiments/auto-register-cap/census.toml with it -- against a
-      # stack the write-up is not about. The census is stored in Git, so the
-      # record survives a garbage collection; what needs protecting is the
-      # command, not the artifact. Re-measure by tagging a new experiment
-      # rather than by thawing this one; register-cap-after-cm852 is that.
-      frozen: true
-    register-cap-after-cm852:
-      kind: markdown
-      target_path: docs/experiments/register-cap-after-cm852.md
-      environment: py
-      # Frozen 2026-11-18, the day after it was measured, because the arm it
-      # censused no longer exists: the 2026-11-18 re-baseline put every
-      # submodule on upstream main, which takes ClimaCore's register cap,
-      # CloudMicrophysics #852 and ClimaAtmos #4985 all out of the stack at
-      # once. Its census is therefore stale on its inputs and a re-run would
-      # spend a reservation describing a different stack and overwrite the only
-      # census of the post-#852 one. Live at the commit that measured it; the
-      # pair it left measurable is rebuilt by checking those three branches
-      # back in rather than by thawing this.
       frozen: true
     sgs-thread-order:
       kind: markdown
@@ -798,65 +687,6 @@ pipeline:
       # for a second reason: it reads results/summary.json for the device span,
       # which holds whichever arm pair profiled last. Re-measure by checking
       # those two branches back in and tagging, not by thawing this.
-      frozen: true
-    radiation-phase-split:
-      kind: markdown
-      target_path: docs/experiments/radiation-phase-split.md
-      environment: py
-      # Compile-only: it asks what each phase of the radiation solve would cost
-      # in registers as its own kernel, before anything is built.
-      # Frozen on main, live at meas/2026-11-16-radiation-phase-split. Both
-      # measuring stages take RRTMGP.jl-mod/src and /ext, and the mod arm no
-      # longer carries the g-point split at all -- there is no
-      # ext/cuda/rte_gpt_groups.jl in it -- so re-running them would time a
-      # split that is not there. The values stage additionally reads the
-      # transient results/top-kernels.csv. Re-measure by tagging a new
-      # experiment with the treatment back in the arm.
-      frozen: true
-    wall-clock-conversion-doc:
-      # Live with the AMIP pair; see the reasoning at amip-baseline. Its
-      # `current` block prices the live results/kernel-population.json against
-      # the newest recorded AMIP pair, which is this pass's, so both halves now
-      # describe the same treatment. Most of the rest quotes the snapshots
-      # under results/fold-record/ and results/null-record/ rather than the
-      # live results files, because the live ones describe whatever ran last.
-      kind: markdown
-      target_path: docs/wall-clock-conversion.md
-      environment: py
-    diagnostics-cost-doc:
-      kind: markdown
-      target_path: docs/diagnostics-cost.md
-      environment: py
-      # Live on main, and unpinned on purpose: it describes the current
-      # benchmark, and both halves of the difference it reports are regenerated
-      # together by the same pass, so the ratio cannot come to mix two
-      # configurations.
-    aerosol-index-bound:
-      kind: markdown
-      target_path: docs/experiments/aerosol-index-bound.md
-      environment: py
-      frozen: true
-      # Frozen on main. The probe is a deliberately incorrect edit to
-      # RRTMGP.jl-mod/src/optics/aerosol_optics.jl, so the moment it is
-      # reverted the profiling stage reads as stale and an unguarded pass
-      # would re-profile the UNPROBED source over probe.sqlite and restate
-      # the bound as zero. It owns its own output directory, so nothing else
-      # is at risk; the record is stats.json, which carries the probe's diff
-      # and the commit it applies to, and which is the way to reproduce it.
-    launch-cost:
-      kind: markdown
-      target_path: docs/experiments/launch-cost.md
-      environment: py
-      # Frozen on main, live at meas/2026-09-19-launch-cost, following
-      # compile-time-study. The 2026-09-21 submodule
-      # update moved the whole stack, which makes both nsys stages this
-      # document declares stale. Re-running them here would re-profile for
-      # hours and then restate the experiment against a different stack --
-      # and because a templated value renders from the WORKING TREE rather
-      # than from its git_ref, the fusion-ceiling answers would quietly start
-      # displaying the new numbers while their evidence still checked against
-      # the tag. Re-measure by tagging a new experiment, not by re-running
-      # this one.
       frozen: true
     step-breakdown:
       # Frozen 2026-11-03: two 90-minute reservations per pass for a
@@ -991,50 +821,8 @@ pipeline:
         - path: results/step-comparison.json
           storage: git
 
-    radiation-memory:
-      kind: markdown
-      target_path: docs/experiments/radiation-memory.md
-      environment: py
-      frozen: true
-      # Re-measured 2026-11-20 against the split kernels and frozen again. The
-      # previous evidence described the fused 255-register solves, which the
-      # mod arm no longer runs: the g-point groups and the phase split replaced
-      # each band's one kernel with an optics and a sweeps kernel, at 156 and
-      # 140 registers in the longwave and 124 and 117 in the shortwave, for 12
-      # and 16 resident warps rather than 8. Occupancy and stalls are exactly
-      # what that moves, so the old reading could not be carried over. The two
-      # ncu stages are declared by this document, so a freeze covers them
-      # together and the arms cannot come from different revisions -- which is
-      # the pairing rule in AGENTS.md satisfied by construction. The ncu pair
-      # costs about three GPU hours and the document is regenerated from
-      # whichever profile ran last, so it stays frozen on main; at its tag the
-      # stage is live and `calkit run radiation-memory` reproduces it.
 
-    occupancy-launch-model:
-      kind: markdown
-      target_path: docs/experiments/occupancy-launch-model.md
-      environment: py
-      # Live on main, and it declares no profiling stage at all: every figure
-      # comes from profiles already paid for. The template's reason for an
-      # experiment owning its own nsys runs is that a shared path holds
-      # whichever experiment profiled last, and the indirection that solves it
-      # here is `results/launch-inventory.json`, a committed snapshot that
-      # `scripts/measure_occupancy.py` writes by hand with the source profiles
-      # identified by hash. So nothing this document reads is transient and
-      # there is nothing for a freeze to protect.
 
-    quadrature-saturation:
-      kind: markdown
-      target_path: docs/experiments/quadrature-saturation.md
-      environment: py
-      # Unlike the launch model above, this one does read the shared arm
-      # profiles, because its treatment is a change to one arm and the pipeline
-      # already profiles both arms of that comparison. That makes
-      # `results/nsys/mod.sqlite` an input, which the next experiment
-      # overwrites, so every derived number is snapshotted into the stage's own
-      # `stats.json` with the arm refs and each profile's digest, and the stage
-      # is frozen once the experiment is tagged. Freeze and unfreeze it with
-      # nothing else: it is the only stage this document declares.
 
     export-gpoint-groups:
       kind: python-script
