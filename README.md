@@ -8,7 +8,18 @@ Finding and removing GPU bottlenecks in a CliMA AMIP simulation, with every numb
 
 The hottest kernel is <!-- calkit value key=bottleneck.display -->`set_environment_1m_tendency` at line 1116<!-- /calkit value -->, at <!-- calkit value key=bottleneck.pct_of_device format="{:.2f}" -->13.65<!-- /calkit value -->% of device time in the treated arm and <!-- calkit value key=bottleneck.ratio_to_runner_up format="{:.2f}" -->1.30<!-- /calkit value -->x the runner-up, compiled at <!-- calkit value key=bottleneck.registers -->105<!-- /calkit value --> registers per thread.
 
-This page deliberately carries no end-to-end SYPD figure. The only one available locally comes through `summarize`, which is downstream of the frozen `step-breakdown` pair, so putting it here would freeze the front page; the official number is the pipeline's, reported per pass.
+This page carries no end-to-end SYPD figure *of its own*. The only locally measured one comes through `summarize`, which is downstream of the frozen `step-breakdown` pair, so putting it here would freeze the front page; the official number is the pipeline's, reported per pass.
+What it does carry is upstream's, which costs nothing to read.
+
+**What main's own number is doing.** CliMA's `climaatmos-end-to-end-performance` pipeline runs the flagship AMIP on every push to `main`, so main's speed is measured several times a day whether or not this project spends a GPU hour.
+`upstream-baseline` harvests it: <!-- calkit value key=upstream.moved_headline -->Main is **9.13% slower** than when this project's baseline pair was recorded: build 714 at 0.2834 SYPD on 2026-11-27, against build 622 at 0.3119 SYPD on 2026-11-24.<!-- /calkit value -->
+That is a staleness sentinel and not half of a comparison: the lane runs at dt = <!-- calkit value key=upstream.dt -->30.0<!-- /calkit value --> s against this project's 120 s, so pairing the two figures would measure the timestep rather than any treatment.
+The timestep is derived rather than assumed — the lane publishes SYPD and walltime per step, and `dt = sypd * 365.25 * walltime_per_step` recovers it — so a configuration change upstream surfaces as that number moving instead of as a silent re-baseline.
+
+The lane's history is read from build metadata, which outlives the artifacts it came from: Buildkite keeps artifacts 30 days and the build record for months, so the series stays readable after the bytes expire.
+It is also not clean, and this is the reason a fetched number needs more than a commit to identify it.
+<!-- calkit value key=upstream.excursion_headline -->13 of the 74 passed builds in the series read between 0.0062 and 0.0103 SYPD, roughly 29x below the median, spanning 2026-11-07 to 2026-11-14. Every one of them is marked `passed` and every one carries the current toolchain tag, so neither the build state nor the toolchain distinguishes them.<!-- /calkit value -->
+A build's identity is therefore recorded as its commit plus `UPSTREAM_PACKAGES`, `COUPLER_COMMIT`, the config paths and the Julia module its agents loaded, and an order-of-magnitude outlier is named in the record rather than averaged into it.
 
 **Drift against upstream.** <!-- calkit value key=drift.n_strictly_behind -->3<!-- /calkit value --> of <!-- calkit value key=drift.n_arms -->8<!-- /calkit value --> submodule arms are strictly behind their upstream `main` under the paths this pipeline declares as inputs — their pinned commit is an ancestor of it, so every differing line is code they do not have — <!-- calkit value key=drift.behind_lines_changed format="{:,}" -->7,847<!-- /calkit value --> lines in total.
 The furthest behind is <!-- calkit value key=drift.most_behind -->`ClimaAtmos.jl`<!-- /calkit value -->, at <!-- calkit value key=drift.most_behind_files -->36<!-- /calkit value --> files and <!-- calkit value key=drift.most_behind_lines format="{:,}" -->5,567<!-- /calkit value --> lines.
@@ -145,14 +156,15 @@ summaries are not recoverable from the pipeline outputs.
 
 ## How this page stays current
 
-The figures above are injected from `results/docs/readme.json` on every `calkit run`, so the page cannot drift from the results. `upstream-drift` always runs, since it reports git state DVC cannot hash. To re-render without touching the GPU stages: `calkit run -s readme/values`.
+The figures above are injected from `results/docs/readme.json` on every `calkit run`, so the page cannot drift from the results. `upstream-drift` and `upstream-baseline` always run, since one reports git state and the other a remote service, neither of which DVC can hash. `upstream-baseline` needs `BUILDKITE_PAT` to refresh; without it the cached record is left alone and the stage passes, so the figures stay readable in a clone with no token. To re-render without touching the GPU stages: `calkit run -s readme/values`.
 
-```python calkit stage name=values environment=py outputs=[{path: results/docs/readme.json, storage: git}] inputs=[results/upstream-drift.json, results/top-kernels.csv]
+```python calkit stage name=values environment=py outputs=[{path: results/docs/readme.json, storage: git}] inputs=[results/upstream-drift.json, results/top-kernels.csv, results/upstream-baseline.json]
 import csv
 import json
 import re
 
 drift = json.load(open("results/upstream-drift.json"))
+upstream = json.load(open("results/upstream-baseline.json"))
 
 # The hottest kernel in the treated arm, falling back to the baseline column
 # for a kernel the treatment removed or renamed.
@@ -208,7 +220,77 @@ if behind:
 else:
     headline = "No arm is strictly behind upstream `main` under the declared paths."
 
+# Upstream's own lane, harvested rather than re-run. Every sentence whose sense
+# depends on a sign is composed here, not written in the prose, because the
+# direction can flip and a value marker rewrites itself while a sentence does
+# not.
+def upstream_block(u):
+    if u.get("status") != "ok":
+        reason = u.get("status", "unknown")
+        return {
+            "available": False,
+            "latest_display": "not fetched",
+            "moved_headline": (
+                "Main's own number is not available in this clone "
+                f"(fetch status `{reason}`); set `BUILDKITE_PAT` and run "
+                "`calkit run upstream-baseline` to refresh it."
+            ),
+            "excursion_headline": "",
+            "dt": 0,
+        }
+    st = u["series_stats"]
+    build = u["build"]
+    latest = st["current_toolchain_latest"]
+    display = (
+        f"build {build['number']} at {latest['sypd']:.4f} SYPD on "
+        f"{latest['finished_at']}"
+    )
+    moved = st.get("moved_pct_since")
+    if moved is None:
+        headline = f"The latest passed build is {display}."
+    else:
+        ref = st["reference_build"]
+        word = "slower" if moved < 0 else "faster"
+        headline = (
+            f"Main is **{abs(moved):.2f}% {word}** than when this project's "
+            f"baseline pair was recorded: {display}, against build "
+            f"{ref['number']} at {ref['sypd']:.4f} SYPD on "
+            f"{ref['finished_at']}."
+        )
+    exc = st.get("excursions") or []
+    if exc:
+        dates = sorted(e["finished_at"] for e in exc)
+        lo = min(e["sypd"] for e in exc)
+        hi = max(e["sypd"] for e in exc)
+        exc_headline = (
+            f"{len(exc)} of the {st['passed_in_series']} passed builds in the "
+            f"series read between {lo:.4f} and {hi:.4f} SYPD, roughly "
+            f"{st['median_sypd'] / hi:.0f}x below the median, spanning "
+            f"{dates[0]} to {dates[-1]}. Every one of them is marked `passed` "
+            f"and every one carries the current toolchain tag, so neither the "
+            f"build state nor the toolchain distinguishes them."
+        )
+    else:
+        exc_headline = "No build in the series reads an order of magnitude off the median."
+    return {
+        "available": True,
+        "latest_display": display,
+        "latest_sypd": latest["sypd"],
+        "latest_build": build["number"],
+        "latest_date": latest["finished_at"],
+        "web_url": build.get("web_url"),
+        "moved_pct_since": moved,
+        "moved_headline": headline,
+        "excursions": len(exc),
+        "excursion_headline": exc_headline,
+        "passed_in_series": st["passed_in_series"],
+        "builds_in_series": st["builds_in_series"],
+        "dt": u.get("implied_timestep_s") or 0,
+        "toolchain": st.get("toolchain"),
+    }
+
 out = {
+    "upstream": upstream_block(upstream),
     "bottleneck": {
         "name": "`" + split_name(top["kernel"])[0] + "`",
         "line": split_name(top["kernel"])[1],
