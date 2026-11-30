@@ -6,8 +6,9 @@ Finding and removing GPU bottlenecks in a CliMA AMIP simulation, with every numb
 
 <!-- calkit values path=results/docs/readme.json -->
 
-The hottest kernel is <!-- calkit value key=bottleneck.name -->`set_environment_1m_tendency` at line 1116<!-- /calkit value -->, at <!-- calkit value key=bottleneck.pct_of_device format="{:.2f}" -->13.65<!-- /calkit value -->% of device time in the treated arm and <!-- calkit value key=bottleneck.ratio_to_runner_up format="{:.2f}" -->1.30<!-- /calkit value -->x the runner-up, compiled at <!-- calkit value key=bottleneck.registers -->105<!-- /calkit value --> registers per thread.
-The last full pass measured <!-- calkit value key=pass.speedup_pct format="{:.2f}" -->11.12<!-- /calkit value -->% in SYPD, <!-- calkit value key=pass.sypd_baseline format="{:.4f}" -->1.2944<!-- /calkit value --> against <!-- calkit value key=pass.sypd_mod format="{:.4f}" -->1.4564<!-- /calkit value -->, which is only meaningful against its own baseline arm; the floor for calling a difference real is the null census, currently <!-- calkit value key=pass.null_floor_pct format="{:.3f}" -->1.869<!-- /calkit value -->%.
+The hottest kernel is <!-- calkit value key=bottleneck.display -->`set_environment_1m_tendency` at line 1116<!-- /calkit value -->, at <!-- calkit value key=bottleneck.pct_of_device format="{:.2f}" -->13.65<!-- /calkit value -->% of device time in the treated arm and <!-- calkit value key=bottleneck.ratio_to_runner_up format="{:.2f}" -->1.30<!-- /calkit value -->x the runner-up, compiled at <!-- calkit value key=bottleneck.registers -->105<!-- /calkit value --> registers per thread.
+
+This page deliberately carries no end-to-end SYPD figure. The only one available locally comes through `summarize`, which is downstream of the frozen `step-breakdown` pair, so putting it here would freeze the front page; the official number is the pipeline's, reported per pass.
 
 **Drift against upstream.** <!-- calkit value key=drift.n_strictly_behind -->3<!-- /calkit value --> of <!-- calkit value key=drift.n_arms -->8<!-- /calkit value --> submodule arms are strictly behind their upstream `main` under the paths this pipeline declares as inputs — their pinned commit is an ancestor of it, so every differing line is code they do not have — <!-- calkit value key=drift.behind_lines_changed format="{:,}" -->7,847<!-- /calkit value --> lines in total.
 The furthest behind is <!-- calkit value key=drift.most_behind -->`ClimaAtmos.jl`<!-- /calkit value -->, at <!-- calkit value key=drift.most_behind_files -->36<!-- /calkit value --> files and <!-- calkit value key=drift.most_behind_lines format="{:,}" -->5,567<!-- /calkit value --> lines.
@@ -146,14 +147,12 @@ summaries are not recoverable from the pipeline outputs.
 
 The figures above are injected from `results/docs/readme.json` on every `calkit run`, so the page cannot drift from the results. `upstream-drift` always runs, since it reports git state DVC cannot hash. To re-render without touching the GPU stages: `calkit run -s readme/values`.
 
-```python calkit stage name=values environment=py outputs=[{path: results/docs/readme.json, storage: git}] inputs=[results/upstream-drift.json, results/summary.json, results/top-kernels.csv, results/null-census.json]
+```python calkit stage name=values environment=py outputs=[{path: results/docs/readme.json, storage: git}] inputs=[results/upstream-drift.json, results/top-kernels.csv]
 import csv
 import json
 import re
 
 drift = json.load(open("results/upstream-drift.json"))
-summary = json.load(open("results/summary.json"))
-nulls = json.load(open("results/null-census.json"))
 
 # The hottest kernel in the treated arm, falling back to the baseline column
 # for a kernel the treatment removed or renamed.
@@ -166,15 +165,20 @@ def share(row):
 rows = sorted(csv.DictReader(open("results/top-kernels.csv")), key=share, reverse=True)
 top, second = rows[0], rows[1]
 
-# ClimaCore names a kernel after its source line.
-def pretty(name):
+# ClimaCore names a kernel after its source line. The path cannot be
+# recovered from it -- an underscore is either a separator or part of a
+# filename and nothing says which -- so only the function and the line, which
+# are unambiguous, are reported.
+def split_name(name):
     m = re.match(r"^(\w+?)__FILE_(.+)_L(\d+)$", name)
     if not m:
-        return "`" + name.split("(")[0].strip('"')[:60] + "`"
-    # The path cannot be recovered: an underscore in the name is either a
-    # separator or part of a filename, and nothing says which.
+        return name.split("(")[0].strip('"')[:60], None
     func, _, line = m.groups()
-    return f"`{func}` at line {line}"
+    return func, int(line)
+
+def pretty(name):
+    func, line = split_name(name)
+    return f"`{func}`" + (f" at line {line}" if line else "")
 
 def regs(row):
     for key in ("registers_per_thread_mod", "registers_per_thread_baseline"):
@@ -206,17 +210,13 @@ else:
 
 out = {
     "bottleneck": {
-        "name": pretty(top["kernel"]),
+        "name": "`" + split_name(top["kernel"])[0] + "`",
+        "line": split_name(top["kernel"])[1],
+        "display": pretty(top["kernel"]),
         "pct_of_device": share(top),
         "ratio_to_runner_up": share(top) / share(second) if share(second) else 0.0,
         "registers": regs(top),
         "runner_up": pretty(second["kernel"]),
-    },
-    "pass": {
-        "speedup_pct": summary["speedup_pct"],
-        "sypd_baseline": summary["baseline"]["sypd"],
-        "sypd_mod": summary["mod"]["sypd"],
-        "null_floor_pct": nulls["current_window_mean_pct"],
     },
     "drift": {
         "n_arms": drift["n_arms"],

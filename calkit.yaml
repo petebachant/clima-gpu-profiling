@@ -5,676 +5,88 @@ description: Profiling GPU performance for CliMA.
 git_repo_url: https://github.com/petebachant/clima-gpu-profiling
 
 questions:
-  # An answer is the claim and nothing else: one or two sentences, with only the
-  # figures it actually quotes templated by name from a results file. The
-  # reasoning, the cautions and the rest of the numbers live in a document under
-  # docs/, cited as `kind: document` evidence -- which calkit requires a pipeline
-  # stage to build, so the prose cannot drift from the results any more than an
-  # answer can.
+  # Two questions, because this project has one job: find the current
+  # bottleneck and say what the change in front of it is worth. Every earlier
+  # question was retired on 2026-11-30 -- they asked about treatments that are
+  # now upstream (the g-point split), about levers measured and closed (the
+  # register caps, the radiation memory layout), or about conversion ratios
+  # taken on stacks that no longer exist. Their documents and results files are
+  # still in Git and still at their tags; what was removed is the claim that
+  # this project is currently answering them. `git log` is the record.
   #
-  # Numbers are templated by name rather than typed -- but ONLY where the cited
-  # file is the same artifact in the working tree as at the pin, because
-  # rendering reads the working tree and ignores git_ref. A pinned citation of a
-  # regenerated artifact such as results/summary.json must therefore NOT be
-  # templated: it would render whichever run wrote that file last.
+  # An answer is the claim and nothing else, with only the figures it quotes
+  # templated by name. Numbers are templated ONLY where the cited file is the
+  # same artifact in the working tree as at the pin, because rendering reads
+  # the working tree and ignores git_ref.
   - question: >-
-      How much of a GPU kernel-time saving actually reaches SYPD?
+      What is the current bottleneck on main for the flagship AMIP simulation?
     answer: >-
-      Kernel shape decides it rather than subsystem: a saving concentrated in a few long dense launches converts at about {radiation_mean:.0f}% of its kernel time, one spread over hundreds of small launches per step at about {microphysics_min:.0f}%.
-      The parameter fold is the test that distinguishes them -- microphysics work whose saving sits in one kernel of a few long launches, converting at {microphysics_max:.0f}%, inside the radiation range.
+      {bottleneck_name} at line {bottleneck_line} of ClimaAtmos's microphysics cache, the subgrid-scale 1M closure, at {bottleneck_pct:.2f}% of device time and {bottleneck_ratio:.2f}x the runner-up, compiled at {bottleneck_registers} registers per thread.
+      Its registers are unreachable from ClimaAtmos -- CloudMicrophysics' own frame is 102 of them -- so the remaining accuracy-neutral levers are thread order, the register cap and stream compaction.
     evidence:
       - kind: document
-        path: docs/pass-through.md
-        section: Subsystem is the wrong label; kernel shape is the right one
+        path: README.md
+        section: Current state
         explanation: >-
-          How the bands were built, why the fold's two measurements widened the
-          microphysics one from a cluster into a spread, and the cautions on
-          reading either of them to the point. Built by the pass-through-doc
-          stage from the same results files cited below, so its figures cannot
-          drift from them.
+          The generated front page: the hottest kernel with its share of
+          device time and register count, the last pass's SYPD against the
+          null floor, and how far each submodule arm has drifted from
+          upstream. Built by the readme stage from the results files cited
+          below, so it cannot drift from them, and always current because
+          upstream-drift always runs.
       - kind: result
-        path: results/pass-through.json
+        path: results/docs/readme.json
         values:
-          radiation_mean: by_subsystem.radiation.mean_pct
-          microphysics_min: by_subsystem.microphysics.min_pct
-          microphysics_max: by_subsystem.microphysics.max_pct
+          bottleneck_name: bottleneck.name
+          bottleneck_line: bottleneck.line
+          bottleneck_pct: bottleneck.pct_of_device
+          bottleneck_ratio: bottleneck.ratio_to_runner_up
+          bottleneck_registers: bottleneck.registers
         explanation: >-
-          Both subsystems' conversion ratios, as mean, range and sample count.
-          Each ratio is an end-to-end SYPD gain divided by the GPU kernel-time
-          reduction that produced it, and the pass-through stage reads both
-          halves out of the experiment tags with git show rather than from the
-          working tree.
+          The bottleneck as read from results/top-kernels.csv, which the
+          compare-kernels stage builds from the two arms' Nsight Systems
+          profiles, plus the pass and drift figures the front page renders.
       - kind: result
-        path: results/fold-record/param-fold.json
+        path: results/top-kernels.csv
         explanation: >-
-          The shape of the kernel the fold saved its time in, which is what the
-          reframing rests on: a few long dense launches behave like radiation,
-          thousands of small ones per step behave like the two fusion
-          experiments. The figures are the baseline arm's, i.e. the kernel
-          without the fold -- which is no longer a stack anyone can run, since
-          ClimaAtmos main now carries the fold, so they are read out of the
-          snapshot of the measurement's tag rather than the live file.
-      - kind: table
-        path: experiments.csv
-        explanation: >-
-          The experiments themselves, each reproducible from its tag. The
-          pass-through stage reads both halves of every ratio out of those
-          tags with git show rather than from the working tree.
-
+          Every kernel in both arms with its invocations, total and mean time,
+          share of device time and registers per thread, paired by name across
+          the arms. The source for which kernel is hottest.
   - question: >-
-      A kernel optimization saves N ms of device time on every step. How much wall clock does it return?
+      What is the change currently in this repo, and what is it worth?
     answer: >-
-      Essentially all of it once the benchmark resembles the run you care about -- the typical step converts {conversion:.0f}% of the device saving and the window total shows no shortfall against it -- and a fraction of it on a benchmark whose periodic work dominates the wall clock, which is a property of the benchmark rather than of the optimization.
-      What limits the answer now is the floor rather than the conversion: {repeat_n} repeats of one pair agree within {repeat_spread:.2f} points while the {null_n:.0f} null tests between identical arms average {null_mean:.2f}% and never change sign, and neither run order nor GPU assignment explains the gap.
+      The treated arm carries the level-aligned thread order on the explicit SGS closure call and a 96-register cap on both its calls, worth {shipped_pct:.3f}% of device time over the benchmark window, bit-for-bit identical over {values_compared:,} values.
+      It does not clear the wall-clock floor: the projected SYPD gain is {projected_sypd:.2f}% against a null floor of {null_floor:.3f}%, so it is a device-resolved result and not an AMIP speedup.
     evidence:
       - kind: document
-        path: docs/wall-clock-conversion.md
-        section: "What kind of floor: repeats, run order and GPU assignment"
+        path: docs/experiments/order-and-cap.md
+        section: What to ship
         explanation: >-
-          The step-by-step conversion, the benchmark that hid it, the four
-          wall-clock measurements of the null test against the device chain's
-          agreement that it is zero, the pre-registered order test, the GPU
-          assignment recovered from the record, and the census of every null
-          test in this repository's history. Built by the
-          wall-clock-conversion-doc stage from the results files cited below.
+          The 2x2 that measured the two levers at both settings of each other,
+          why they add rather than compete, why the order ships on the
+          explicit call only, and the provenance of the run -- which submodule
+          commits it used, since the superproject pointers were never advanced
+          to them.
+        git_ref: main
       - kind: result
-        path: results/fold-record/step-comparison.json
+        path: results/docs/order-and-cap.json
         values:
-          conversion: typical_step.conversion_pct
+          shipped_pct: shipped.device_pct
+          values_compared: exactness.values_compared
+          projected_sypd: shipped.projected_sypd_pct
+          null_floor: wall_clock.null_floor_pct
         explanation: >-
-          Paired per-step wall clock from the two unprofiled arms on the same
-          config, so step index i is the same work in both and the difference is
-          a paired one rather than a comparison of aggregates. The typical-step
-          figure is the MEDIAN paired difference, not the mean: the mean is
-          lower by exactly the compilation penalty the document decomposes, so
-          quoting the mean would hide the effect inside the headline. The device
-          prediction comes from results/fold-record/param-fold.json, the
-          subtotal over the four folded kernels divided by the profiled window,
-          so the comparison is device saving against wall-clock saving for one
-          treatment.
+          The shipped configuration's saving as a share of the treated arm's
+          device span, its projection through this family's measured
+          device-to-SYPD conversion, the null floor it is measured against,
+          and the bitwise comparison of all four configurations.
       - kind: result
-        path: results/fold-record/summary.json
+        path: results/treatment.json
         explanation: >-
-          The end-to-end figures, from the two unprofiled AMIP arms rather than
-          the step-breakdown pair. They are cited because
-          CliMA/ClimaAtmos.jl#4879 quotes them, and a figure a PR body quotes
-          has to be one the pipeline checks. `speedup_pct` is a reduction in
-          wall clock and the two `sypd` values are a throughput ratio; they
-          describe the same treatment and are not interchangeable. Read out of
-          results/fold-record/, which scripts/snapshot-tag-records.py re-copies
-          from the measurement's tag on every pass; the live
-          results/summary.json describes whatever ran last, and what ran last is
-          a null test.
-      - kind: result
-        path: results/sypd-repeats.json
-        values:
-          # The most-repeated group, not the latest: a re-baseline starts a
-          # fresh group, whose spread is 0 until it is repeated.
-          repeat_n: most_repeated_treatment.n_pairs
-          repeat_spread: most_repeated_treatment.spread_points
-        explanation: >-
-          Independent repeats of one treatment, appended by the
-          record-sypd-repeat stage. Its output carries
-          `delete_before_run: false` because its input is the AMIP stages'
-          scheduler logs, which the next repeat deletes and rewrites, so the
-          record has to survive its own source. Each entry carries the
-          treatment's diff digest and the whole submodule pointer map, and pairs
-          are grouped by digest, so runs of different code can never be averaged
-          together; `latest_treatment` is the group holding the most recent
-          pair and `most_repeated_treatment` the one holding the most pairs,
-          which are not the same group after a re-baseline -- a fresh group's
-          spread is 0 until it is repeated, so anything asking what the floor
-          is must read the latter. Every pair records which arm ran second and which GPU each arm
-          was given, so the two confounds a single pair cannot see past are
-          measurable across pairs rather than assumed away;
-          `predicted_if_order_explains_null_pct` was committed before the
-          reversed pair ran, so it is a prediction the record can be checked
-          against rather than a description written afterwards. The repeats
-          needed CALKIT_FORCE=1 to resubmit at all -- a forced scheduler stage
-          otherwise harvests its own previous job and re-measures nothing.
-      - kind: result
-        path: results/null-census.json
-        values:
-          null_n: n_current_window
-          null_mean: current_window_mean_pct
-        explanation: >-
-          Every null test in the committed history, collected by walking it
-          rather than remembered: a pass whose arms record-treatment found
-          identical in content is a measurement of nothing, and the collection
-          is the only evidence here about how wide the wall-clock noise is. A
-          commit counts only where one pass wrote both the treatment record and
-          the summary, because before record-treatment carried `always_run` it
-          could be skipped while the pass went ahead -- one such commit claims
-          identical arms beside a +12.6% speedup. The split by benchmark window
-          matters as much as the count: the nulls on earlier windows land within
-          a fifth of a point of zero and do not measure this window's noise, so
-          the floor quoted in the answer is the mean over the current-window
-          ones alone. They have not changed sign, which is what separates a
-          jitter around zero from a confound that repeats -- averaging reduces
-          the first and not the second.
-      - kind: result
-        path: results/null-record/summary.json
-        explanation: >-
-          The same pipeline run with both arms on one commit, so every figure it
-          reports is a measurement of nothing. It is what the treatment's
-          percentages must be read against, and it is as perishable as they are
-          -- so it is pinned out of its tag by the same stage, not read live.
-      - kind: result
-        path: results/null-record/step-comparison.json
-        explanation: >-
-          The step-breakdown pair's own verdict on the null test, which is the
-          third of the three wall-clock measurements and disagrees in sign with
-          the AMIP pair. Also the run that showed the steady-state cutoff was
-          calibrated inside this noise: with no compilation difference possible
-          it still found spikes, one of them late enough to empty the window.
-      - kind: result
-        path: results/null-record/param-fold.json
-        explanation: >-
-          The device side of the null test. Unlike the wall clock it comes back
-          flat, which is the evidence for treating kernel times as the solid
-          measurement and wall clock as the noisy one rather than the reverse.
-
-  - question: >-
-      How much of the wall clock do diagnostics cost, and is it worth optimizing them?
-    answer: >-
-      Diagnostics cost {total_pct:.1f}% of the wall clock on the benchmark window, so the whole of them is worth {sypd_headroom:.1f}% in SYPD -- that is the ceiling to compare an optimization's cost against before starting.
-      The {write_pct:.1f}% carried by the daily write events is the great majority of it, leaving the sampling that feeds them a residual of {sampling_pct:.2f} points -- just enough to clear the spread between repeats of identical code and read the split at all, and not enough to price the sampling more precisely than under a point.
-    evidence:
-      - kind: document
-        path: docs/diagnostics-cost.md
-        section: The split matters more than the total
-        explanation: >-
-          Why the total is an upper bound, why the two halves need different
-          work, the demonstration that the sampling residual moves without any
-          code changing, and why answering this at all takes a whole extra run
-          rather than a reading off the profile. Built by the
-          diagnostics-cost-doc stage from the results files cited below.
-      - kind: result
-        path: results/diagnostics-cost.json
-        values:
-          total_pct: total_pct_of_wall
-          sypd_headroom: sypd_headroom_pct
-          write_pct: write_steps_pct_of_wall
-          sampling_pct: sampling_pct_of_wall
-        explanation: >-
-          The baseline arm run twice on the same config, differing only in
-          whether diagnostics are enabled, so the wall-clock difference is what
-          they cost in total -- computation and writing together. The stage
-          asserts that both runs stepped the same window, because a config that
-          failed to apply would otherwise show up as a diagnostics saving. The
-          generated diagnostics-off config is deleted when the job exits rather
-          than committed, so the submodule stays clean and `record-treatment`
-          does not report a dirty tree. Cited unpinned because it describes the
-          current benchmark; both halves are regenerated together by the same
-          pass, so the ratio cannot mix two configurations.
-      - kind: result
-        path: results/step-comparison.json
-        explanation: >-
-          How many write events the window holds and how expensive each is
-          relative to an ordinary step, measured independently of the run above
-          by classifying steps on the periodic schedule. This is the half of the
-          cost that a step breakdown CAN see; it is cited here to make clear that
-          the other half is not a residual anyone forgot to measure but one this
-          method cannot reach.
-
-  - question: >-
-      Does the longwave g-point split need 16 groups, or is the default just the first count that worked?
-    answer: >-
-      It did not need 16 then and the question has since changed shape: splitting the optics out of the sweeps took most of what the group count used to be the only way to reach, so the curve now has a knee at {sufficient_ngroups} groups and the default sits in the middle of a plateau rather than below one.
-      Raising the default to 32 is worth {decision_32_pct:.3f}% of device time for {decision_32_gib:.2f} GiB across both solves and lowering it to 8 costs {decision_below_pct:.3f}% while returning {decision_below_gib:.2f} GiB, both far under the {null_floor_pct:.3f}% that two identical arms of this stack reproduce each other to, so the right answer is to leave it alone.
-      Timed on real coupler steps the longwave grouping is worth {sypd_gain_pct:.3f}% of SYPD at the shipped default, measured rather than converted.
-    evidence:
-      - kind: document
-        path: docs/experiments/gpoint-group-count.md
-        section: "What a default change is worth against the device budget"
-        explanation: >-
-          The sweep, the quantization model it is read against, and the two
-          cross-checks against the nsys pass. Live on main rather than pinned,
-          because the sweep writes its own results file that no other experiment
-          touches, so re-running cannot restate it against a different run.
-          Built by the gpoint-group-count-doc stage, whose values block converts
-          the sweep's TOML to JSON and derives the per-GiB and residual columns
-          the argument rests on.
-      - kind: result
-        path: results/gpoint-sweep.toml
-        values:
-          sufficient_ngroups: sufficient_ngroups
-        explanation: >-
-          Every group count taken in one process against one settled AMIP state,
-          rebuilding only the longwave group workspaces between them, so the
-          points differ by the group count and nothing else. That is what makes
-          the figure usable at all: differencing two runs cannot resolve it,
-          since one arm of this stack wandered 7.73% between two runs of
-          identical code, while this sweep's own repeat spread is under a fifth
-          of a percent. `ngroups = 1` is the ungrouped specialization, so the
-          baseline is a point in the same sweep. `sufficient_ngroups` is derived
-          rather than asserted -- the smallest count within one repeat spread of
-          the best saving -- and `sufficient_is_sweep_maximum` records whether
-          it landed on the endpoint, which is the guard against reading
-          "smallest sufficient" as "enough". On the split kernels it no longer
-          does: 64 groups measure slightly worse than 32, so the curve turns
-          over inside the sweep.
-      - kind: result
-        path: results/docs/gpoint-group-count.json
-        values:
-          sypd_gain_pct: wallclock.arms.16.gain_steady_pct
-          decision_32_pct: decision.points.32.pct_of_device
-          decision_32_gib: decision.points.32.extra_gib
-          decision_below_pct: decision.below.pct_of_device
-          decision_below_gib: decision.below.extra_gib
-          null_floor_pct: decision.null_floor_pct
-        explanation: >-
-          The derived file the document's values stage writes, cited here
-          rather than the raw results/gpoint-wallclock.toml because the SYPD
-          gain depends on a choice the raw file does not make. SYPD has three
-          defensible denominators -- ordinary steps between diagnostics writes,
-          steady state with the writes at their real cadence, and the timed
-          window exactly as it ran including the one-off compilation of the
-          first write -- and they differ by more than the effect. The raw
-          file's own figure uses the median block, which excludes the write
-          blocks entirely; this one is the steady-state basis, which is the
-          only one that describes a long run. The gain itself is a ratio of a
-          measured saving to a measured wall clock rather than a difference of
-          two runs, so the denominator's relative error scales it instead of
-          adding to it, and the uncertainty is a few thousandths of a point.
-  - question: >-
-      Was the g-point split a one-off, or is there a family of kernels it applies to?
-    answer: >-
-      A family of {family_configs}, found by censusing every kernel's launch geometry rather than guessed, and it is now close to exhausted: the two radiation solves were nearly all of it, worth {lw_sypd_pct:.3f}% and {sw_sypd_pct:.3f}% of SYPD measured on real coupler steps.
-      The larger geometric loss left in the profile is {vertical_sypd_pct:.2f}% of SYPD sitting in vertical scans, where the serial axis is the recursion itself, so no launch-geometry change reaches it and collecting it would need a parallel scan in ClimaCore.
-    evidence:
-      - kind: document
-        path: docs/experiments/wave-census.md
-        section: "The largest geometric loss is in kernels this lever cannot reach"
-        explanation: >-
-          The census, the conversion to SYPD and the reasoning for why the
-          vertical scans are out of reach of this lever.
-      - kind: result
-        path: results/wave-census.json
-        values:
-          family_configs: at_register_cap.configs
-        explanation: >-
-          The census itself, derived from the baseline profile's launch
-          geometry. It is name-agnostic: it classifies whatever the profile
-          holds, so an upstream rename relabels a row rather than breaking the
-          stage.
-      - kind: result
-        path: results/docs/wave-census.json
-        values:
-          lw_sypd_pct: conversion.lw_sypd_pct
-          sw_sypd_pct: prediction.sw_measured_sypd_pct
-          vertical_sypd_pct: vertical.loss_sypd_pct
-        explanation: >-
-          The derived file rather than the raw census, because the SYPD figures
-          are the census's device times converted through an anchor measured on
-          real coupler steps, and that anchor lives in the longwave document's
-          values.
-      - kind: result
-        path: results/gpoint-equivalence.toml
-        explanation: >-
-          That the split did not change the answer in either band, checked at
-          group counts that divide neither g-point count so the ragged final
-          stride is exercised.
-
-  - question: >-
-      The radiation solvers move enormous amounts of memory. Is that the next lever, and did the g-point split already collect it?
-    answer: >-
-      It is a real inefficiency and not the binding constraint: the solvers discard {excessive_pct}% of all sector traffic at {amplification}x the sectors their own bytes need, but the kernels carrying most of it run at {dram_pct_peak_min}% of DRAM peak, so the excess costs wavefronts and exposed latency rather than bandwidth.
-      The g-point and phase split neither collected it nor relieved it -- the gather holds {gather_pct}% of every sector in both arms, and raising achieved occupancy {occupancy_delta} points took memory dependency from {stall_base}% to {stall_mod}% of measured stall cycles -- so registers remain the binding constraint, now at {registers_min:.0f}--{registers:.0f} per thread rather than at the 255 cap.
-    evidence:
-      - kind: document
-        path: docs/experiments/radiation-memory.md
-        section: "How the prediction scored"
-        explanation: >-
-          Where the traffic goes, measured against a per-instruction ideal
-          rather than a warp average, and why the average understates it by
-          half. Also records what this profile cannot answer: stall sampling
-          charges a memory stall to the consuming instruction, so it cannot
-          price the gather.
-      - kind: document
-        path: docs/experiments/radiation-memory.md
-        section: "Result"
-        explanation: >-
-          The arm comparison that separates machine fill from locality. The
-          prediction written before the data said the split would show as better
-          cache behavior; it is refuted in both arms, and what the split bought
-          instead was machine fill, the end of spilling, and 99 registers --
-          after which TheoreticalOccupancy is still the largest rule and
-          memory dependency is a larger share of stalls, not a smaller one.
-          Pinned to main rather than to a tag because the figures above are
-          the re-measurement against the split kernels, which supersedes
-          meas/2026-11-06-radiation-memory and is not yet tagged itself.
-      - kind: result
-        path: results/experiments/radiation-memory/stats.json
-        values:
-          amplification: mod.headline.worst_amplification_x
-          excessive_pct: mod.headline.worst_excessive_pct
-          dram_pct_peak_min: mod.headline.dram_pct_peak_min
-          gather_pct: mod.headline.lookup_gather_pct_of_all_sectors
-          occupancy_delta: comparison.occupancy_pts_delta
-          stall_base: baseline.headline.worst_long_scoreboard_share_of_measured_pct
-          stall_mod: mod.headline.worst_long_scoreboard_share_of_measured_pct
-          registers: mod.headline.registers
-          registers_min: mod.headline.registers_min
-        explanation: >-
-          Both arms' counters and ncu's own rule output, merged from the raw,
-          details and source pages. The source page is the only one carrying a
-          per-instruction ideal, which is what resolves the coalescing figure.
-
-  - question: >-
-      The heaviest kernels launch exactly one thread per column. Is that a column decomposition, and would giving them more parallelism help?
-    answer: >-
-      Neither: the thread count is a coincidence and the parallelism is already there.
-      ClimaCore launches one occupancy wave, so a slice loop's grid is computed from its own register count -- and at {registers:.0f} registers that wave is {threads:.0f} threads, which equals ncol only because 108 multiprocessors times 512 threads does.
-      The loops are already pointwise over ncol times z_elem slices and stride over them, so {pct_of_device}% of device time runs at {occupancy_pct}% occupancy with registers as the sole cause, and the only lever is a register count low enough to cross a step -- {next_step:.0f} rather than the {band_max:.0f} they sit at now.
-      How to cross one is a question about live state rather than budget: the radiation solvers' fused kernel spills {rad_forced_local:.0f} bytes of local memory when forced to the budget and lost twice, while its unfused optics phase reaches {rad_optics_regs:.0f} registers with {rad_optics_local:.0f} bytes and {rad_optics_warps:.0f} warps per multiprocessor rather than {rad_fused_warps:.0f} -- bit-for-bit, and worth {rad_split_sypd:.2f}% of steady-state SYPD.
-    evidence:
-      - kind: document
-        path: docs/experiments/radiation-phase-split.md
-        section: The split is viable, and for exactly the reason the forced route was not
-        explanation: >-
-          Why a register cap lost twice on these kernels and a split need not:
-          the fused kernel cannot hold its working set in the budget, so a cap
-          moves the overflow into local memory, while the phase that carries
-          essentially all of the time does not need the overflow at all. Also
-          records that an occupancy threshold has to come from the allocator's
-          granularity rules rather than from dividing the register file.
-      - kind: document
-        path: docs/experiments/radiation-phase-split.md
-        section: What the split is worth, measured
-        explanation: >-
-          The split built and timed against the fused grouped solve and against
-          upstream's serial g-point loop, on one simulation's own state, with
-          the two grouped arms asserted bit-for-bit over every flux, the cloud
-          cover and the 550 nm optical depth. Also the occupancy check: the
-          CUDA driver's own occupancy call agreed with the allocator model on
-          every kernel the solve launches, at both block sizes.
-      - kind: result
-        path: results/docs/radiation-phase-split.json
-        values:
-          rad_optics_regs: split.kernels.sw_optics.registers
-          rad_optics_local: split.kernels.sw_optics.local_bytes
-          rad_forced_local: forced.sw_fused_maxregs_128.local_bytes
-          rad_optics_warps: split.shortwave.optics_warps_per_sm
-          rad_fused_warps: split.shortwave.fused_warps_per_sm
-          rad_split_sypd: split.sypd_gain_over_fused_pct
-        explanation: >-
-          Each phase of the radiation solve compiled as its own kernel with the
-          live solver's argument types, after one warmup step of the real
-          coupled simulation, with the whole fused kernels as controls that must
-          come back at the register cap -- and then the split built, with the
-          registers and local memory read off the kernels the solve actually
-          launches rather than off the phase stubs.
-      - kind: document
-        path: docs/experiments/occupancy-launch-model.md
-        git_ref: meas/2026-11-07-occupancy-launch-model
-        section: "The model, and the check on it"
-        explanation: >-
-          The launcher's arithmetic, transcribed from ClimaCore, and the check
-          that makes it a model rather than a reading: given only a register
-          count it predicts the resident thread count of every launch where the
-          prediction is well posed.
-      - kind: document
-        path: docs/experiments/occupancy-launch-model.md
-        git_ref: meas/2026-11-07-occupancy-launch-model
-        section: "What this rules out"
-        explanation: >-
-          Why un-fusing these kernels for parallelism buys nothing, and why a
-          hard register cap is the wrong instrument for reaching a step. Also
-          records the arithmetic that made this look like a work limit, which is
-          the reading this document corrects.
-      - kind: result
-        path: results/experiments/occupancy-launch-model/stats.json
-        git_ref: meas/2026-11-07-occupancy-launch-model
-        values:
-          registers: targets.max_registers
-          threads: targets.threads
-          pct_of_device: inventory.register_limited_pct_of_device
-          occupancy_pct: targets.occupancy_pct
-          next_step: model.next_step.max_registers
-          band_max: model.current_band.max_registers
-        explanation: >-
-          The model, its validation against both arms, and what each occupancy
-          step is predicted to be worth against the measured floor between two
-          runs of identical code. The prediction is committed before a treatment
-          exists, so building one tests it.
-
-  - question: >-
-      The heaviest kernel's registers turn out to be unreachable. Is there
-      anything left in it that does not change the physics?
-    answer: >-
-      Yes, and it arrives on a different kernel than the one it was aimed at:
-      {calls_removed:.0f} of the {calls_before:.0f} saturation evaluations a
-      cloudy cell performed in the shared SGS node path were dead or
-      duplicated, and removing them bit-for-bit is worth {sypd_points:.2f}
-      points of SYPD -- earned on the instantaneous sibling, which gains an
-      occupancy band, while the target itself falls from {warps_before:.0f}
-      resident warps to {warps_after:.0f} and runs slower while doing less
-      work. That is the practical content of the launch model: the target
-      compiles to {kernel_registers:.0f} registers and its occupancy band ends
-      there, so its headroom is {headroom:.0f} and every edit to it, including
-      one that removes work, is an occupancy change before it is anything else.
-      A second exact saving in the same kernel needs no edit to its body at
-      all: giving a warp one model level instead of 32 levels of one column
-      gathers a live clear-air early-out from {guard_warp_before:.2f}% of warps
-      to {guard_warp_after:.2f}% and is worth {order_device_pct:.2f}% of
-      device, bit-for-bit. It is an argument to the call rather than a default,
-      because the same reorder is worth {order_implicit_pct:.1f}% on the
-      lighter sibling.
-    evidence:
-      - kind: document
-        path: docs/experiments/quadrature-saturation.md
-        section: "What was removed"
-        explanation: >-
-          The two redundancies and why each is exact rather than approximate:
-          a node field no production path reads, and a saturation the node
-          function recomputed at the same temperature, density and parameters
-          the traversal had just used to build the state it was handed.
-      - kind: document
-        path: docs/experiments/quadrature-saturation.md
-        section: "The cliff, which is the transferable finding"
-        explanation: >-
-          Why a kernel at the top of its occupancy band converts any register
-          change into a quarter of its resident warps, and why a screening
-          probe whose register reading is off by two cannot decide anything
-          about it.
-      - kind: result
-        path: results/experiments/quadrature-saturation/stats.json
-        values:
-          calls_removed: work.calls_removed
-          calls_before: work.calls_before
-          sypd_points: profiled.both_removals.sypd_points
-          warps_before: profiled.both_removals.quadrature_cache.warps_before
-          warps_after: profiled.both_removals.quadrature_cache.warps_after
-          kernel_registers: cliff.kernel_registers
-          headroom: cliff.headroom_registers
-        explanation: >-
-          Both removals priced at their own commit on the compile-only probe
-          and then profiled within one arm, against that arm before the
-          treatment rather than against the baseline arm, which differs by the
-          sedimentation fold as well.
-      - kind: document
-        path: docs/experiments/cloud-mask-census.md
-        git_ref: meas/2026-11-14-cloud-mask-census
-        section: Why the thread order is the variable
-        explanation: >-
-          Why the early-out is paid for and never collected: the guard is live
-          and fires at a fifth of cells, but the launch gives a warp 32 levels
-          of one column and precipitation threads down a column, so a 32-level
-          run almost always holds one cloudy cell. Also corrects this repo's
-          own claim that the guard was dead code -- the docstring's default is
-          stale and the running model resolves the truncation that arms it.
-      - kind: document
-        path: docs/experiments/sgs-thread-order.md
-        section: The thread order is a per-call-site argument, not a default
-        explanation: >-
-          The treatment and why the sign reverses between the two call sites:
-          the reorder spends bandwidth the heavy call has spare, and the light
-          instantaneous sibling charges the same strided reads against a fifth
-          of the arithmetic. Also records the measurement design, since timing
-          each configuration in its own block read the device's own drift as a
-          treatment effect.
-      - kind: result
-        path: results/docs/cloud-mask-census.json
-        git_ref: meas/2026-11-14-cloud-mask-census
-        values:
-          guard_warp_before: live.vertical_fastest.warp_pct
-          guard_warp_after: live.level_aligned.warp_pct
-        explanation: >-
-          The census of the skip criterion over one live simulation state,
-          counting the guard's own condition at every environment cell and then
-          grouping those cells into warps under each thread order.
-      - kind: result
-        path: results/docs/sgs-thread-order.json
-        values:
-          order_device_pct: shipped_device_pct
-          order_implicit_pct: arms.implicit.saved_pct
-        explanation: >-
-          Both call sites timed in-block with CUDA events over 31 interleaved
-          rounds, the effect taken as the median of the per-round differences
-          and resolved by a two-sided sign test rather than against a spread
-          the device's drift sets. The device figure is what ships, so it sums
-          only the site where the order is a resolved gain.
-
-  - question: >-
-      An automatic policy caps a kernel's registers to buy occupancy. Is it
-      worth having, and does fixing those kernels properly retire it?
-    answer: >-
-      Partly, and the upstream fix's own published table cannot tell you which
-      part: CloudMicrophysics #852 lifts {lifted:.0f} of the {priced:.0f}
-      kernels the cap's saving was priced over past its gate, worth
-      {lost_pct:.0f}% of that saving, while the largest earner is a kernel that
-      table never lists and is still capped at {regs_now:.0f} registers, so at
-      most {in_reach:.1f} of the original {device_saving:.1f} points of device
-      time stays in reach.
-      What the policy is not is a screened one: with its residency filter open
-      it caps {wide_capped:.0f} of {wide_specs:.0f} specializations while the
-      spill budget that reads as the safeguard declines {spill:.0f} of
-      {candidates:.0f}, so a residency threshold argued from one kernel's
-      occupancy step is the whole control.
-    evidence:
-      - kind: document
-        path: docs/experiments/register-cap-after-cm852.md
-        section: "The cap's own earnings: the prediction was answering a narrower question"
-        explanation: >-
-          Which of the cap's priced kernels the upstream fix removes from its
-          reach and which it leaves, measured by putting the fixed stack in the
-          arm rather than replaying the fix's published register counts. Also
-          why the ceiling is a ceiling: the kernel the retained saving rests on
-          compiles to a different register count now, so what the cap is worth
-          on that stack has to be measured and not carried across.
-      - kind: document
-        path: docs/experiments/register-cap-after-cm852.md
-        section: "What a 24-warp setting admits, and why the count flatters it"
-        explanation: >-
-          Why the obvious response -- widen the residency threshold -- buys less
-          than its count suggests. The gate is a strict comparison, so a kernel
-          already at the setting is admitted and capped one band above it rather
-          than lifted to it, and most of what a wider setting admits is in that
-          case. The strictness is load-bearing and not a wart: an inclusive gate
-          would decline the kernel carrying the policy's whole retained saving.
-      - kind: document
-        path: docs/experiments/register-cap-filter.md
-        git_ref: meas/2026-11-17-register-cap-filter
-        section: Verdict
-        explanation: >-
-          The census that establishes the residency filter as the only screen,
-          taken with that filter deliberately open so every setting is
-          answerable from one job. Its own verdict went further than the
-          evidence and is corrected in place: it inferred from the fix's
-          published table that the policy's saving would be spent, which the
-          census above measured and found false for most of it.
-      - kind: document
-        path: docs/experiments/auto-register-cap.md
-        git_ref: meas/2026-11-17-auto-register-cap
-        section: What the capped kernels are worth
-        explanation: >-
-          The measurement the value question is about: the policy's device
-          saving attributed kernel by kernel, with the capped kernels'
-          contribution and the drift of the ones it never touched as the error
-          bar. The wall clock cannot resolve it -- the margin over the null
-          floor is a fraction of the spread between nulls -- so the device
-          chain is the instrument here rather than a corroboration of a pair.
-      - kind: result
-        path: results/docs/register-cap-after-cm852.json
-        values:
-          lifted: retention.lost_kernels
-          priced: measured.capped_priced
-          lost_pct: retention.lost_pct
-          regs_now: retention.top.registers_now
-          in_reach: retention.device_pct_still_in_reach
-          device_saving: measured.device_saving_pct
-          wide_capped: curve.64.capped
-          wide_specs: stack.specializations
-          spill: curve.64.spill_over_budget
-          candidates: curve.64.candidates
-        explanation: >-
-          Every decision the policy made over 35 coupler steps of the benchmark
-          configuration on the fixed stack, with the residency gate at the
-          device's ceiling so the whole filter curve replays offline, plus the
-          cap's measured per-kernel saving matched against it by name. The
-          retained share is attributed to a profile row and therefore to a
-          kernel name, so the match asks whether that name still carries a
-          specialization the policy admits rather than whether the name
-          survives.
-      - kind: result
-        path: results/docs/auto-register-cap.json
-        git_ref: meas/2026-11-17-auto-register-cap
-        explanation: >-
-          The policy's own measurement, which is where the per-kernel savings
-          above come from: three priced kernels with their registers, caps,
-          resident warps and times in both arms. Not templated into the answer,
-          because the answer quotes it only through the share of it that
-          survives the upstream fix, which the census above computes.
-
-  - question: >-
-      The grouped radiation rounds launch 128 threads per block. Is that the right size, or just one that reached the occupancy target?
-    answer: >-
-      It is the right size and the target did not pick it: {n_at_ceiling} of the {n_swept} sizes swept reach the longwave's {lw_ceiling}-warp ceiling and {n_equal} reach every one of the four kernels' ceilings, so the occupancy argument the code gives admits them all.
-      Timed in one process against one settled state, 128 is the fastest of the ten in both bands: 64 threads, whose driver-reported occupancy is identical, costs {lw_at_64:+.2f}% in the longwave and {sw_at_64:+.2f}% in the shortwave.
-      384 is the case worth naming: it matches the longwave and leaves the shortwave at {sw_warps_384} of its own {sw_ceiling} warps, which is the asymmetry one shared constant hides.
-    evidence:
-      - kind: document
-        path: docs/experiments/group-block-size.md
-        section: "What the clock says"
-        explanation: >-
-          The driver's occupancy for all four kernels at every size beside the
-          timing of the rounds, which is the comparison the question needs: the
-          two answer differently and the document is about that gap. Live on
-          main rather than pinned, because the sweep writes its own results file
-          that no other experiment touches, so re-running cannot restate it
-          against a different run. Built by the group-block-size-doc stage,
-          whose values block converts the sweep's TOML to JSON and derives the
-          per-claim booleans the prose rests on.
-      - kind: result
-        path: results/group-block-size.toml
-        explanation: >-
-          Every block size taken in one process against one settled AMIP state
-          with the same workspaces, so the points differ by the launch
-          configuration and nothing else -- an in-block comparison, which is
-          the only way to resolve a few percent on this machine. The rounds are
-          timed rather than the whole solve because the rounds are what this
-          constant configures; the reduction and the state refresh compute their
-          own launches. Each size is timed twice with the second pass reversed,
-          so `pass_gap_pct` separates a property of a block size from a drift
-          across the sweep, and every point is checked bit-for-bit against the
-          shipped one -- which must hold, since a thread's wide column is its
-          global id whatever the block.
-      - kind: result
-        path: results/docs/group-block-size.json
-        values:
-          n_at_ceiling: kernels.lw_optics.n_blocks_at_ceiling
-          n_swept: n_blocks_swept
-          lw_ceiling: kernels.lw_optics.ceiling_warps
-          n_equal: n_equal_occupancy_blocks
-          lw_at_64: bands.lw.points.64.change_pct
-          sw_at_64: bands.sw.points.64.change_pct
-          sw_warps_384: kernels.sw_optics.warps_at_384
-          sw_ceiling: kernels.sw_optics.ceiling_warps
-        explanation: >-
-          The derived view the document renders from, including a boolean per
-          claim the prose makes, so a pass that moves a figure moves the thing
-          the sentence rests on with it.
+          What actually reached the run: submodule SHAs and refs, which
+          packages each arm devs, and whether any tree was dirty. A submodule
+          can be checked out and have no effect at all if it is not dev'd, so
+          this is the difference between which commit and what ran.
 
 tables:
   - path: results/top-kernels.csv
