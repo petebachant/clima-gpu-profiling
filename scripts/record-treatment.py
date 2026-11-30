@@ -202,9 +202,11 @@ def main():
             if tree_digest(path) != tree_digest(sibling):
                 delta.append(path)
         else:
-            # No sibling (CloudMicrophysics): it is a treatment only when the mod
-            # environment actually dev's it. Checked out but not dev'd means the
-            # registry version is what runs, so it changes nothing.
+            # A -mod arm with no baseline sibling is a treatment only when
+            # the mod environment actually dev's it: checked out but not dev'd
+            # means the registry version is what runs, so it changes nothing.
+            # CloudMicrophysics was the case until its submodules were dropped
+            # on 2026-11-30; the branch stays so the next one is not silent.
             pkg = sibling.removesuffix(".jl")
             if pkg in envs["mod"]["dev"] and pkg not in envs["baseline"]["dev"]:
                 delta.append(path)

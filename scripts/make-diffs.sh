@@ -89,50 +89,20 @@ for repo in ClimaAtmos.jl ClimaCore.jl ClimaCoupler.jl RRTMGP.jl; do
     fi
 done
 
-# CloudMicrophysics only reaches a run if the mod Coupler devs it. When it does
-# not, diffing its checkout describes nothing that ran -- and a 615-line diff
-# sitting beside the results reads as a treatment. Say so in the index instead
-# of writing a file that has to be opened to learn it is not a diff.
-if ! grep -q 'path = "../../../CloudMicrophysics.jl-mod"' \
-    ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml; then
-    index="${index}- **CloudMicrophysics.jl** --- not dev'd by either arm, so its submodule does not reach the run and there is no arm difference to report. Both arms take the version pinned in the Coupler AMIP manifest.\n"
-else
-    CM_MANIFEST="ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml"
-    CM_TREE=$(awk '
-        /^\[\[deps\.CloudMicrophysics\]\]/ { f = 1; next }
-        f && /^git-tree-sha1/ { print; exit }
-    ' "${CM_MANIFEST}" | sed -E 's/.*"([0-9a-f]+)".*/\1/')
-
-    if [ -z "${CM_TREE}" ]; then
-        echo "ERROR: could not read CloudMicrophysics git-tree-sha1 from ${CM_MANIFEST}" >&2
+# CloudMicrophysics carries no submodule: both arms take the version the Coupler
+# AMIP manifest pins from the registry, so there is no arm difference to report.
+# The guard is the point -- if either manifest ever devs it, a treatment is
+# reaching the run with no diff beside it, which is the failure the pair of
+# submodules used to make visible.
+for cm_manifest in ClimaCoupler.jl ClimaCoupler.jl-mod; do
+    if grep -q 'path = ".*CloudMicrophysics' \
+        "${cm_manifest}/experiments/AMIP/Manifest-v1.13.toml"; then
+        echo "ERROR: ${cm_manifest} devs CloudMicrophysics, but no submodule" \
+             "carries it; re-add one so its diff is archived" >&2
         exit 1
     fi
-
-    # Two diffs, because the pinned tree answers a different question than "what
-    # did we change". `git diff <tree-ish>` against the manifest pin shows the
-    # TOTAL delta between the arms, which is what determines behavior -- but it
-    # also sweeps in everything upstream landed on CloudMicrophysics main since
-    # that release: vendored docs/dev-guides, unrelated src modules, doc plots.
-    # That came to 39 files and 1534 insertions against 5 files of actual work,
-    # which buried the change that produces the benefit.
-    #
-    #   CloudMicrophysics.diff             <- our authored changes only
-    #   CloudMicrophysics-arm-delta.diff   <- full difference from what baseline runs
-    #
-    # Read the first to review the work; read the second to know what actually
-    # differs between the two arms of an experiment.
-    git -C CloudMicrophysics.jl-mod diff "${CM_TREE}" -- . \
-        > diffs/CloudMicrophysics-arm-delta.diff || true
-
-    # Authored changes: everything on the working tree that is not on upstream main.
-    CM_BASE=$(git -C CloudMicrophysics.jl-mod merge-base HEAD origin/main)
-    if [ -z "${CM_BASE}" ]; then
-        echo "ERROR: could not find CloudMicrophysics merge-base with origin/main" >&2
-        exit 1
-    fi
-    git -C CloudMicrophysics.jl-mod diff "${CM_BASE}" -- . > diffs/CloudMicrophysics.diff || true
-    index="${index}- **CloudMicrophysics.jl** --- CloudMicrophysics.diff (authored changes) and CloudMicrophysics-arm-delta.diff (full difference from what the baseline runs). **Under test.**\n"
-fi
+done
+index="${index}- **CloudMicrophysics.jl** --- not dev'd by either arm and carries no submodule here, so it does not reach the run and there is no arm difference to report. Both arms take the version the Coupler AMIP manifest pins from the registry.\n"
 
 rmdir diffs/not-treatments 2>/dev/null || true
 
@@ -141,8 +111,7 @@ rmdir diffs/not-treatments 2>/dev/null || true
 # with a stale diffs/ pairs a live stack with the previous stack's digest, and
 # the AMIP pair recorded from that keys to the wrong treatment permanently.
 for repo in ClimaAtmos.jl ClimaAtmos.jl-mod ClimaCore.jl ClimaCore.jl-mod \
-    ClimaCoupler.jl ClimaCoupler.jl-mod RRTMGP.jl RRTMGP.jl-mod \
-    CloudMicrophysics.jl-mod; do
+    ClimaCoupler.jl ClimaCoupler.jl-mod RRTMGP.jl RRTMGP.jl-mod; do
     [ -d "${repo}" ] || continue
     state=clean
     [ -z "$(git -C "${repo}" status --porcelain)" ] || state=dirty

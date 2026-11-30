@@ -31,7 +31,9 @@ julia --project="$REPO_ROOT/ClimaCoupler.jl/$JULIA_PROJECT" -e "
 # CloudMicrophysics was dev'd here alone until 2026-09-14, which is how upstream
 # drift rode along inside every CM experiment (docs/learnings.md 4i). RRTMGP was
 # too, until the binary search merged upstream (CliMA/RRTMGP.jl#628). Neither is
-# a treatment now, so both arms take the Coupler-pinned versions.
+# a treatment now, so both arms take the Coupler-pinned versions, and the
+# CloudMicrophysics submodules were dropped on 2026-11-30 because a checkout
+# neither arm devs cannot change what runs. Re-add one to treat it.
 #
 # RRTMGP is dev'd in BOTH arms from 2026-09-16. The registry pins v1.0.0, which
 # predates the binary search that merged as CliMA/RRTMGP.jl#628, so a stack

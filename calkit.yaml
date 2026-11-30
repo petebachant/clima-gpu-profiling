@@ -183,7 +183,6 @@ pipeline:
         - ClimaCore.jl-mod
         - ClimaAtmos.jl
         - ClimaAtmos.jl-mod
-        - CloudMicrophysics.jl-mod
         - RRTMGP.jl
         - RRTMGP.jl-mod
       outputs:
@@ -241,11 +240,6 @@ pipeline:
         - ClimaCore.jl-mod/src
         - ClimaCore.jl-mod/lib
         - ClimaAtmos.jl-mod/src
-        # CloudMicrophysics.jl-mod/src is deliberately NOT an input: neither arm
-        # devs it (the AMIP manifest pins v0.45.0 by git-tree-sha1, and
-        # scripts/dev-local-repos-coupler.sh devs only ClimaCore, ClimaAtmos and
-        # RRTMGP), so editing that submodule cannot change what any mod stage
-        # runs, and listing it made a harmless edit cost hours of re-profiling.
         - ClimaAtmos.jl-mod/config
       outputs:
         - results/nsys/mod.nsys-rep
