@@ -6108,3 +6108,29 @@ stages:
       hash: md5
       md5: a2dc6c57066d02672d4e420c3b2564cd
       size: 929
+  upstream-baseline:
+    cmd: calkit xenv -n py --no-check -- python 
+      scripts/fetch-buildkite-baseline.py --since 2026-11-24
+    deps:
+    - path: .calkit/env-locks/py
+      hash: md5
+      md5: d39a67dcad260d1ae5d8d5549d5e7c2f.dir
+      size: 5473
+      nfiles: 5
+    - path: scripts/fetch-buildkite-baseline.py
+      hash: md5
+      md5: 7598fc6a3d0ccfab5b7b54108942a468
+      size: 18241
+    outs:
+    - path: results/upstream-baseline.json
+      hash: md5
+      md5: 20dea8184faec3f2bc5c67c5e5e3d891
+      size: 26029
+    - path: results/upstream-baseline/sypd.txt
+      hash: md5
+      md5: 922443b70e16de1d10ea551ee88c199d
+      size: 19
+    - path: results/upstream-baseline/walltime_per_step.txt
+      hash: md5
+      md5: 0e9b3a20717cb5ddd3ab4833c69218c8
+      size: 11

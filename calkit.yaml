@@ -4,6 +4,12 @@ title: CliMA GPU profiling
 description: Profiling GPU performance for CliMA.
 git_repo_url: https://github.com/petebachant/clima-gpu-profiling
 
+requirements:
+  # Read by scripts/fetch-buildkite-baseline.py, and by nothing else. Harvest
+  # only, so a read-only token is enough; the fetch never creates a build.
+  - kind: env-var
+    name: BUILDKITE_PAT
+
 questions:
   # Two questions, because this project has one job: find the current
   # bottleneck and say what the change in front of it is worth. Every earlier
@@ -609,6 +615,31 @@ pipeline:
       outputs:
         - path: results/upstream-drift.json
           storage: git
+    upstream-baseline:
+      # Reads Buildkite over the network, which DVC cannot hash, so it always
+      # runs for the same reason upstream-drift does. Harvest only: it never
+      # creates a build. Without BUILDKITE_PAT it leaves the cached record
+      # untouched and exits 0, so the figure stays citable with no credential
+      # and the pipeline does not need one to pass.
+      always_run: true
+      kind: python-script
+      environment: py
+      script_path: scripts/fetch-buildkite-baseline.py
+      args:
+        # The day the committed baseline AMIP log was produced, which is what
+        # "how far has main moved since our baseline" is measured from. This is
+        # a hand-maintained coupling: move it when the baseline pair is re-run,
+        # or the drift is reported from an older reference than the baseline
+        # actually has. The record names the reference build it chose.
+        - --since
+        - "2026-11-24"
+      outputs:
+        - path: results/upstream-baseline.json
+          storage: git
+        - path: results/upstream-baseline/sypd.txt
+          storage: git
+        - path: results/upstream-baseline/walltime_per_step.txt
+          storage: git
     export-kernel-resources:
       kind: python-script
       environment: py
@@ -732,7 +763,7 @@ pipeline:
         - ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
         # The benchmark's whole run: 2880 steps = 4 simulated days at dt = 120 s.
         - --steps
-        - '2880'
+        - "2880"
         - --out
         - results/step-breakdown.toml
       inputs:
@@ -787,7 +818,7 @@ pipeline:
         - ClimaCoupler.jl/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
         # Matches the mod arm exactly.
         - --steps
-        - '2880'
+        - "2880"
         - --out
         - results/step-breakdown-baseline.toml
       inputs:
@@ -820,9 +851,6 @@ pipeline:
       outputs:
         - path: results/step-comparison.json
           storage: git
-
-
-
 
     export-gpoint-groups:
       kind: python-script

@@ -227,6 +227,10 @@ CLAUDE.md
 /.calkit/markdown/
 # <<< calkit markdown derived files <<<
 
-# Fetched Buildkite artifact bytes are cached, not tracked: the figures and
-# their hashes live in results/upstream-baseline.json, which is committed.
-results/upstream-baseline/
+# Fetched Buildkite artifacts: the small text figures ARE committed, because
+# Buildkite keeps artifacts only 30 days and the point of copying them here is
+# that the number outlives the bytes it was read from. Anything large (the
+# lane also publishes ~1.5 MB debug PNGs) stays out of Git, with its hash in
+# results/upstream-baseline.json.
+results/upstream-baseline/*
+!results/upstream-baseline/*.txt

@@ -1,0 +1,967 @@
+{
+  "artifact_globs": [
+    "*sypd.txt",
+    "*walltime_per_step.txt"
+  ],
+  "artifacts": {
+    "output/gpu_amip_progedmf_1M_land_he16/artifacts/sypd.txt": {
+      "bytes": 19,
+      "cached_as": "results/upstream-baseline/sypd.txt",
+      "sha256": "e2a86339694c0b51c40217309dded0e6410477a33ecf93a5c907d37526b58951",
+      "value": 0.2834145426999167
+    },
+    "output/gpu_amip_progedmf_1M_land_he16/artifacts/walltime_per_step.txt": {
+      "bytes": 11,
+      "cached_as": "results/upstream-baseline/walltime_per_step.txt",
+      "sha256": "744eb2f95c1a024f7f2967adf5b1f4dad4bd1213ddd75d4b497f07696ce6504b",
+      "value": 0.28980702
+    }
+  },
+  "artifacts_available": 9,
+  "artifacts_expired": [],
+  "branch": "main",
+  "build": {
+    "branch": "main",
+    "commit": "607cda256ba40bb165ab4a2a8035de2d0ad46570",
+    "config": {
+      "BENCHMARK_CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/benchmark_configs",
+      "CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/nightly_configs"
+    },
+    "env": {
+      "COUPLER_COMMIT": "ff8318886e257c33b864b09c540f74f718ebcd58",
+      "UPSTREAM_PACKAGES": "ClimaAtmos ClimaCore ClimaTimeSteppers Thermodynamics ClimaLand SurfaceFluxes RRTMGP"
+    },
+    "finished_at": "2026-11-27T21:02:24.259Z",
+    "meta_data": {
+      "baseline_sypd": "0.2834145426999167",
+      "buildkite:git:commit": "commit 607cda256ba40bb165ab4a2a8035de2d0ad46570\nAuthor:     Sajjad Azimi <azimi576@gmail.com>\nAuthorDate: Fri Nov 27 20:11:31 2026 +0000\nCommit:     GitHub <noreply@github.com>\nCommitDate: Fri Nov 27 20:11:31 2026 +0000\n\n    Solve the implicit stage as one Newton problem (#4983)\n    \n    - Apply energy_humidity_upwinding in the implicit residual and remove the\n      post-Newton advection correction; default to 2 Newton iterations.\n    - Make the updraft u\u2083 and \u03c1a Newton unknowns with physical right-hand\n      sides and manual Jacobian blocks, replacing the closed-form stage\n      solves and Picard rounds.\n    - Replace the area limiters with bounds-restoring terms.\n    - Sample the surface precipitation accumulator after the Newton solve so\n      the column-plus-slab water budget closes.\n    \n    Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\n"
+    },
+    "number": 714,
+    "state": "passed",
+    "toolchain": "climacommon/2026_11_06-1.13.3",
+    "web_url": "https://buildkite.com/clima/climaatmos-end-to-end-performance/builds/714"
+  },
+  "fetched_at": "2026-11-30T19:04:09+00:00",
+  "implied_timestep_s": 30.0,
+  "pipeline": "climaatmos-end-to-end-performance",
+  "requested_commit": null,
+  "series": [
+    {
+      "commit": "607cda256",
+      "finished_at": "2026-11-27",
+      "number": 714,
+      "state": "passed",
+      "sypd": 0.2834145426999167,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "01537abdb",
+      "finished_at": "2026-11-26",
+      "number": 650,
+      "state": "passed",
+      "sypd": 0.3173282376218308,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "6ae6b03ca",
+      "finished_at": "2026-11-25",
+      "number": 637,
+      "state": "passed",
+      "sypd": 0.31682799714992194,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "2ea18d5f7",
+      "finished_at": "2026-11-25",
+      "number": 635,
+      "state": "passed",
+      "sypd": 0.3235567118703424,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "2a778250a",
+      "finished_at": "2026-11-25",
+      "number": 634,
+      "state": "passed",
+      "sypd": 0.327188175698617,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "073152d4f",
+      "finished_at": "2026-11-25",
+      "number": 633,
+      "state": "passed",
+      "sypd": 0.3375145552475793,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "0c0723953",
+      "finished_at": "2026-11-25",
+      "number": 632,
+      "state": "passed",
+      "sypd": 0.33523627160175334,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "48804b9a8",
+      "finished_at": "2026-11-25",
+      "number": 631,
+      "state": "passed",
+      "sypd": 0.33183984862457233,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "f97fce0ab",
+      "finished_at": "2026-11-25",
+      "number": 630,
+      "state": "passed",
+      "sypd": 0.3372110997312859,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "21a768298",
+      "finished_at": "2026-11-24",
+      "number": 629,
+      "state": "passed",
+      "sypd": 0.3359639110575886,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "51a998b0c",
+      "finished_at": "2026-11-24",
+      "number": 624,
+      "state": "passed",
+      "sypd": 0.30575690263691474,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "87af7fc5e",
+      "finished_at": "2026-11-24",
+      "number": 623,
+      "state": "passed",
+      "sypd": 0.31046162383509895,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "f11199042",
+      "finished_at": "2026-11-24",
+      "number": 622,
+      "state": "passed",
+      "sypd": 0.31189235310367064,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "fb3cc3cbf",
+      "finished_at": "2026-11-23",
+      "number": 621,
+      "state": "passed",
+      "sypd": 0.30956434668377764,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "12e9c9f1b",
+      "finished_at": "2026-11-21",
+      "number": 619,
+      "state": "passed",
+      "sypd": 0.3132766734731659,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "ddf265498",
+      "finished_at": "2026-11-20",
+      "number": 611,
+      "state": "passed",
+      "sypd": 0.27841150472741144,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "ea0ea665f",
+      "finished_at": "2026-11-20",
+      "number": 602,
+      "state": "passed",
+      "sypd": 0.27446501858398886,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "5b7607478",
+      "finished_at": "2026-11-20",
+      "number": 599,
+      "state": "passed",
+      "sypd": 0.2552793038071373,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "575983be8",
+      "finished_at": "2026-11-20",
+      "number": 594,
+      "state": "passed",
+      "sypd": 0.25385706670008185,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "a2978a65f",
+      "finished_at": "2026-11-19",
+      "number": 593,
+      "state": "passed",
+      "sypd": 0.2557509150023609,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "71faefcbb",
+      "finished_at": "2026-11-19",
+      "number": 590,
+      "state": "passed",
+      "sypd": 0.25788032971544483,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "f89d7ff66",
+      "finished_at": "2026-11-19",
+      "number": 589,
+      "state": "passed",
+      "sypd": 0.2452054570328774,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "3af3b93c8",
+      "finished_at": "2026-11-19",
+      "number": 586,
+      "state": "passed",
+      "sypd": 0.23299252887279379,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "f0717cf6d",
+      "finished_at": "2026-11-18",
+      "number": 585,
+      "state": "passed",
+      "sypd": 0.25337031905399443,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "5d82c5072",
+      "finished_at": "2026-11-18",
+      "number": 583,
+      "state": "passed",
+      "sypd": 0.23028656428175512,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "a7f72a452",
+      "finished_at": "2026-11-18",
+      "number": 565,
+      "state": "canceled",
+      "sypd": null,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "1b89f0b61",
+      "finished_at": "2026-11-17",
+      "number": 553,
+      "state": "passed",
+      "sypd": 0.2325897791767336,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "4d06335e8",
+      "finished_at": "2026-11-17",
+      "number": 552,
+      "state": "canceled",
+      "sypd": null,
+      "toolchain": null
+    },
+    {
+      "commit": "fa3ef26de",
+      "finished_at": "2026-11-17",
+      "number": 546,
+      "state": "passed",
+      "sypd": 0.24367980898700303,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "9c3d56d3b",
+      "finished_at": "2026-11-16",
+      "number": 545,
+      "state": "passed",
+      "sypd": 0.2503068737383999,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "2c80aa6b7",
+      "finished_at": "2026-11-16",
+      "number": 542,
+      "state": "passed",
+      "sypd": 0.24717824978498362,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "df9e0d15e",
+      "finished_at": "2026-11-14",
+      "number": 536,
+      "state": "passed",
+      "sypd": 0.23752942749542644,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "3ece61e73",
+      "finished_at": "2026-11-14",
+      "number": 525,
+      "state": "passed",
+      "sypd": 0.009106557938998856,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "52dfab8de",
+      "finished_at": "2026-11-13",
+      "number": 510,
+      "state": "passed",
+      "sypd": 0.009102503840915616,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "3836f1165",
+      "finished_at": "2026-11-13",
+      "number": 495,
+      "state": "passed",
+      "sypd": 0.00908801015378207,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "d9da6bfdf",
+      "finished_at": "2026-11-12",
+      "number": 467,
+      "state": "passed",
+      "sypd": 0.00910094216938391,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "7eacbde07",
+      "finished_at": "2026-11-11",
+      "number": 453,
+      "state": "passed",
+      "sypd": 0.006213296699065012,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "0fb6c402c",
+      "finished_at": "2026-11-11",
+      "number": 451,
+      "state": "passed",
+      "sypd": 0.00618795876033278,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "3f48a5487",
+      "finished_at": "2026-11-10",
+      "number": 449,
+      "state": "passed",
+      "sypd": 0.010282417538723653,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "0294dacc8",
+      "finished_at": "2026-11-10",
+      "number": 448,
+      "state": "passed",
+      "sypd": 0.010268676385052468,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "c5148fbb7",
+      "finished_at": "2026-11-10",
+      "number": 444,
+      "state": "passed",
+      "sypd": 0.010313109644873981,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "93cd5758e",
+      "finished_at": "2026-11-10",
+      "number": 443,
+      "state": "passed",
+      "sypd": 0.010282443383156684,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "3472a4a78",
+      "finished_at": "2026-11-10",
+      "number": 442,
+      "state": "passed",
+      "sypd": 0.010089250043378985,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "b9f85ce85",
+      "finished_at": "2026-11-09",
+      "number": 441,
+      "state": "passed",
+      "sypd": 0.010276681223401552,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "e6e92a2d2",
+      "finished_at": "2026-11-07",
+      "number": 440,
+      "state": "passed",
+      "sypd": 0.010299950222878138,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "480738d41",
+      "finished_at": "2026-11-07",
+      "number": 437,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2026_10_30-1.13.3"
+    },
+    {
+      "commit": "adecb553b",
+      "finished_at": "2026-11-07",
+      "number": 436,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2026_10_30-1.13.3"
+    },
+    {
+      "commit": "6e77f8a03",
+      "finished_at": "2026-11-06",
+      "number": 430,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2026_10_30-1.13.3"
+    },
+    {
+      "commit": "fe879c729",
+      "finished_at": "2026-11-06",
+      "number": 426,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2026_10_30-1.13.3"
+    },
+    {
+      "commit": "714318f74",
+      "finished_at": "2026-11-06",
+      "number": 422,
+      "state": "passed",
+      "sypd": 0.25532506997516363,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "147ae5312",
+      "finished_at": "2026-11-06",
+      "number": 420,
+      "state": "passed",
+      "sypd": 0.2513250330991579,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "756b7d250",
+      "finished_at": "2026-11-06",
+      "number": 418,
+      "state": "passed",
+      "sypd": 0.2548841637510177,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "72c27a5ff",
+      "finished_at": "2026-11-06",
+      "number": 415,
+      "state": "passed",
+      "sypd": 0.2537385635700173,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "6c57ba6d9",
+      "finished_at": "2026-11-05",
+      "number": 406,
+      "state": "passed",
+      "sypd": 0.2557021990922443,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "94c78d357",
+      "finished_at": "2026-11-05",
+      "number": 405,
+      "state": "passed",
+      "sypd": 0.26238000434071357,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "cd4fc45a8",
+      "finished_at": "2026-11-05",
+      "number": 401,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "0417aa0fd",
+      "finished_at": "2026-11-04",
+      "number": 389,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "d9e7b974d",
+      "finished_at": "2026-11-03",
+      "number": 377,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "ef9007ac7",
+      "finished_at": "2026-11-03",
+      "number": 371,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "937018b44",
+      "finished_at": "2026-11-03",
+      "number": 370,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "cf9f7c0e1",
+      "finished_at": "2026-11-02",
+      "number": 362,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "c165faad0",
+      "finished_at": "2026-11-02",
+      "number": 357,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "ef1f0475d",
+      "finished_at": "2026-11-02",
+      "number": 355,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "6b7b8617b",
+      "finished_at": "2026-11-02",
+      "number": 349,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "08c1cc89b",
+      "finished_at": "2026-11-01",
+      "number": 348,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "19f19c3c5",
+      "finished_at": "2026-10-31",
+      "number": 347,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "1eda17c86",
+      "finished_at": "2026-10-30",
+      "number": 346,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "f11850f4a",
+      "finished_at": "2026-10-30",
+      "number": 345,
+      "state": "passed",
+      "sypd": 0.33262533527854754,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "712449a04",
+      "finished_at": "2026-10-30",
+      "number": 344,
+      "state": "passed",
+      "sypd": 0.321243022273023,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "421863741",
+      "finished_at": "2026-10-30",
+      "number": 343,
+      "state": "passed",
+      "sypd": 0.3158237904383211,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "159a74531",
+      "finished_at": "2026-10-29",
+      "number": 342,
+      "state": "passed",
+      "sypd": 0.32101278236859143,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "2279338a3",
+      "finished_at": "2026-10-29",
+      "number": 341,
+      "state": "passed",
+      "sypd": 0.31928400225820547,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "437e9bd6e",
+      "finished_at": "2026-10-29",
+      "number": 339,
+      "state": "passed",
+      "sypd": 0.31883205244844093,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "78abddd6d",
+      "finished_at": "2026-10-28",
+      "number": 337,
+      "state": "passed",
+      "sypd": 0.3364208452477731,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "a9b625900",
+      "finished_at": "2026-10-28",
+      "number": 336,
+      "state": "passed",
+      "sypd": 0.36845284579162996,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "06a936167",
+      "finished_at": "2026-10-28",
+      "number": 335,
+      "state": "passed",
+      "sypd": 0.30227835145441484,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "452114392",
+      "finished_at": "2026-10-27",
+      "number": 331,
+      "state": "passed",
+      "sypd": 0.2971252096952931,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "286467a53",
+      "finished_at": "2026-10-27",
+      "number": 328,
+      "state": "passed",
+      "sypd": 0.300974017590123,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "e431f0a1c",
+      "finished_at": "2026-10-26",
+      "number": 326,
+      "state": "passed",
+      "sypd": 0.30356590795446003,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "b1349f9ac",
+      "finished_at": "2026-10-26",
+      "number": 325,
+      "state": "passed",
+      "sypd": 0.30225439886759764,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "16be8c9ab",
+      "finished_at": "2026-10-26",
+      "number": 324,
+      "state": "passed",
+      "sypd": 0.30152683085268867,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "f027a307e",
+      "finished_at": "2026-10-26",
+      "number": 323,
+      "state": "passed",
+      "sypd": 0.3181599857700658,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "c73e29008",
+      "finished_at": "2026-10-25",
+      "number": 322,
+      "state": "passed",
+      "sypd": 0.3057296823789909,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "2b746b589",
+      "finished_at": "2026-10-24",
+      "number": 321,
+      "state": "passed",
+      "sypd": 0.3036447689565652,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "04d64029b",
+      "finished_at": "2026-10-24",
+      "number": 320,
+      "state": "passed",
+      "sypd": 0.30575084692425586,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "f445e058e",
+      "finished_at": "2026-10-24",
+      "number": 319,
+      "state": "passed",
+      "sypd": 0.3722381098377987,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "891f2eaf5",
+      "finished_at": "2026-10-24",
+      "number": 318,
+      "state": "passed",
+      "sypd": 0.37246602605872875,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "e855b8db0",
+      "finished_at": "2026-10-24",
+      "number": 317,
+      "state": "passed",
+      "sypd": 0.3755642765495532,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "78d86b31f",
+      "finished_at": "2026-10-23",
+      "number": 316,
+      "state": "passed",
+      "sypd": 0.3834318801711787,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "a7a377e52",
+      "finished_at": "2026-10-23",
+      "number": 315,
+      "state": "passed",
+      "sypd": 0.38740792473435265,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "90fc424e0",
+      "finished_at": "2026-10-23",
+      "number": 314,
+      "state": "passed",
+      "sypd": 0.3860166767917374,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "2aa0cbe22",
+      "finished_at": "2026-10-21",
+      "number": 313,
+      "state": "passed",
+      "sypd": 0.3880787600528725,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "a1207744d",
+      "finished_at": "2026-10-21",
+      "number": 311,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "c2629c3cb",
+      "finished_at": "2026-10-21",
+      "number": 310,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "a8f982b55",
+      "finished_at": "2026-10-21",
+      "number": 309,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "4f7e161e5",
+      "finished_at": "2026-10-20",
+      "number": 307,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "352fe9846",
+      "finished_at": "2026-10-17",
+      "number": 304,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "dda668d3d",
+      "finished_at": "2026-10-15",
+      "number": 303,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "2b10b3657",
+      "finished_at": "2026-10-15",
+      "number": 302,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    },
+    {
+      "commit": "5af1766c4",
+      "finished_at": "2026-10-14",
+      "number": 301,
+      "state": "failed",
+      "sypd": null,
+      "toolchain": "climacommon/2025_05_15"
+    }
+  ],
+  "series_stats": {
+    "builds_in_series": 100,
+    "current_toolchain_first": {
+      "commit": "df9e0d15e",
+      "finished_at": "2026-11-14",
+      "number": 536,
+      "state": "passed",
+      "sypd": 0.23752942749542644,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    "current_toolchain_latest": {
+      "commit": "607cda256",
+      "finished_at": "2026-11-27",
+      "number": 714,
+      "state": "passed",
+      "sypd": 0.2834145426999167,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    "excluded_as_excursions": 13,
+    "excursions": [
+      {
+        "finished_at": "2026-11-14",
+        "number": 525,
+        "sypd": 0.009106557938998856,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-13",
+        "number": 510,
+        "sypd": 0.009102503840915616,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-13",
+        "number": 495,
+        "sypd": 0.00908801015378207,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-12",
+        "number": 467,
+        "sypd": 0.00910094216938391,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-11",
+        "number": 453,
+        "sypd": 0.006213296699065012,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-11",
+        "number": 451,
+        "sypd": 0.00618795876033278,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-10",
+        "number": 449,
+        "sypd": 0.010282417538723653,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-10",
+        "number": 448,
+        "sypd": 0.010268676385052468,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-10",
+        "number": 444,
+        "sypd": 0.010313109644873981,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-10",
+        "number": 443,
+        "sypd": 0.010282443383156684,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-10",
+        "number": 442,
+        "sypd": 0.010089250043378985,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-09",
+        "number": 441,
+        "sypd": 0.010276681223401552,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      },
+      {
+        "finished_at": "2026-11-07",
+        "number": 440,
+        "sypd": 0.010299950222878138,
+        "toolchain": "climacommon/2026_11_06-1.13.3"
+      }
+    ],
+    "median_sypd": 0.30152683085268867,
+    "moved_pct_on_current_toolchain": 19.32,
+    "moved_pct_since": -9.13,
+    "passed_in_series": 74,
+    "passed_on_current_toolchain": 30,
+    "reference_build": {
+      "commit": "f11199042",
+      "finished_at": "2026-11-24",
+      "number": 622,
+      "state": "passed",
+      "sypd": 0.31189235310367064,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    "since": "2026-11-24",
+    "toolchain": "climacommon/2026_11_06-1.13.3"
+  },
+  "status": "ok",
+  "unchanged_since_last_fetch": false
+}
