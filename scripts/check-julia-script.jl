@@ -34,7 +34,7 @@
 # it catches the whole class in a second and without a GPU. Run it on a
 # measurement script before submitting:
 #
-#   julia --project=<env> scripts/check-macro-references.jl <script.jl>...
+#   julia --project=<env> scripts/check-julia-script.jl <script.jl>...
 #
 # Modules the script imports must be loadable here, which for the measurement
 # scripts means running it under the same project. A module that cannot be
