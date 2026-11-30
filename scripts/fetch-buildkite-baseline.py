@@ -31,6 +31,8 @@ That is why the artifacts are copied into the repo rather than linked, and why
 citable, and the cache says the source is gone.
 
 The token comes from `BUILDKITE_PAT` in the environment and from nowhere else.
+The vendored client's own `load_token` also consults a `.env` file; this never
+calls it, and reads the variable directly, so no credential file is opened.
 Run it as:
 
     BUILDKITE_PAT=... calkit xenv -n py -- python scripts/fetch-buildkite-baseline.py
@@ -200,7 +202,19 @@ def main(argv=None) -> int:
         print("\nNo network touched. Set BUILDKITE_PAT and drop --dry-run to run it.")
         return 0
 
-    token = bk.load_token()
+    # Deliberately not bk.load_token(): that loads a .env file as well. The
+    # token is taken from the process environment and nowhere else.
+    token = os.getenv("BUILDKITE_PAT")
+    if not token:
+        print(
+            "No Buildkite token. Set BUILDKITE_PAT in the environment for one\n"
+            "command, e.g.\n\n"
+            "  BUILDKITE_PAT=... calkit xenv -n py --no-check -- \\\n"
+            "      python scripts/fetch-buildkite-baseline.py\n\n"
+            "Use --dry-run to see the requests it would make without a token.",
+            file=sys.stderr,
+        )
+        return 2
     result = harvest(args, token)
 
     old = None
