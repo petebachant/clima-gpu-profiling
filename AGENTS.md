@@ -668,10 +668,12 @@ deliberate:
   * It is **not** a whole number of diagnostics cycles: the daily write is 720
     steps and the extra monthly-average block samples every 180. So the nsys
     profile contains no write event and reports the sampling as ordinary
-    every-step work. Diagnostics cost is measured by differencing a
-    diagnostics-off run instead -- the `amip-nodiag` and `diagnostics-cost`
-    stages, which is also why the latter cannot derive the two halves of the
-    cost from one measurement.
+    every-step work. A diagnostics cost therefore cannot be read off the
+    profile at all: it has to be measured by differencing a diagnostics-off
+    run, which is a second reservation per pass. The `amip-nodiag` and `diagnostics-cost`
+    stages did that and were retired on 2026-11-30, because the cost is a
+    constant no kernel treatment moves; `docs/archive/diagnostics-cost.md` has
+    the figures and the `meas/*` tag re-runs them.
   * The 1200secs / 40-step window that preceded both was shorter than the
     gravity-wave period, so neither scheme ever fired. It was also about half
     first-call compilation: 0.2767 s per coupling step reported against 0.146 s
