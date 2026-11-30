@@ -1,12 +1,9 @@
-"""Buildkite REST helpers, vendored from petebachant/clima-perf.
+"""Shared helpers for mirroring CliMA Buildkite builds and artifacts.
 
-Taken rather than rewritten: this client has been exercised against
-several hundred CliMA builds, and it already handles the two things a
-fresh one gets wrong -- throttling, and refusing to follow an artifact
-redirect with urllib so the Buildkite token is never forwarded to S3.
-
-Upstream: scripts/buildkite_api.py in petebachant/clima-perf.
+Used by ``fetch-weekly-buildkite.py`` and ``fetch-nightly-nsys.py``.
+Requires a Buildkite token, which the callers read from ``BUILDKITE_PAT``.
 """
+
 from __future__ import annotations
 
 import json
@@ -18,6 +15,8 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime
+
+import dotenv
 
 BASE = "https://api.buildkite.com/v2/organizations/clima/pipelines"
 
@@ -37,9 +36,7 @@ MIN_REQUEST_GAP_S = 0.35
 
 
 def load_token() -> str:
-    # Upstream also loaded a .env file here. Dropped deliberately: the token
-    # should come from the process environment and nowhere else, so nothing
-    # that runs this goes looking through credential files for one.
+    dotenv.load_dotenv()
     token = os.getenv("BUILDKITE_PAT")
     if not token:
         raise RuntimeError(
