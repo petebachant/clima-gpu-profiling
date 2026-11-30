@@ -156,7 +156,7 @@ summaries are not recoverable from the pipeline outputs.
 
 ## How this page stays current
 
-The figures above are injected from `results/docs/readme.json` on every `calkit run`, so the page cannot drift from the results. `upstream-drift` and `upstream-baseline` always run, since one reports git state and the other a remote service, neither of which DVC can hash. `upstream-baseline` needs `BUILDKITE_PAT` to refresh; without it the cached record is left alone and the stage passes, so the figures stay readable in a clone with no token. To re-render without touching the GPU stages: `calkit run -s readme/values`.
+The figures above are injected from `results/docs/readme.json` on every `calkit run`, so the page cannot drift from the results. `upstream-drift` and `upstream-baseline` always run, since one reports git state and the other a remote service, neither of which DVC can hash. `upstream-baseline` needs `BUILDKITE_API_TOKEN` to refresh, the same variable Buildkite's `bk` CLI reads; without it the cached record is left alone and the stage passes, so the figures stay readable in a clone with no token. To re-render without touching the GPU stages: `calkit run -s readme/values`.
 
 ```python calkit stage name=values environment=py outputs=[{path: results/docs/readme.json, storage: git}] inputs=[results/upstream-drift.json, results/top-kernels.csv, results/upstream-baseline.json]
 import csv
@@ -232,7 +232,7 @@ def upstream_block(u):
             "latest_display": "not fetched",
             "moved_headline": (
                 "Main's own number is not available in this clone "
-                f"(fetch status `{reason}`); set `BUILDKITE_PAT` and run "
+                f"(fetch status `{reason}`); set `BUILDKITE_API_TOKEN` and run "
                 "`calkit run upstream-baseline` to refresh it."
             ),
             "excursion_headline": "",

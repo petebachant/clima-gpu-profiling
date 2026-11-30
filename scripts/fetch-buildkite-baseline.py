@@ -34,12 +34,15 @@ That is why the artifacts are copied into the repo rather than linked, and why
 `artifacts_expired` is a state of its own rather than an error: the figure stays
 citable, and the cache says the source is gone.
 
-The token comes from `BUILDKITE_PAT` in the environment and from nowhere else.
-The vendored client's own `load_token` also consults a `.env` file; this never
-calls it, and reads the variable directly, so no credential file is opened.
-Run it as:
+The token comes from the environment and from nowhere else. `BUILDKITE_API_TOKEN`
+is the canonical name because that is what Buildkite's own `bk` CLI reads --
+verified 2026-11-30, with no config file and no `bk configure` -- so one
+variable serves both this script and `bk`. `BUILDKITE_PAT` is still accepted,
+and can be dropped once nothing sets it. The vendored client's own `load_token`
+would also consult a `.env` file; this never calls it and reads the variable
+directly, so no credential file is opened. Run it as:
 
-    BUILDKITE_PAT=... calkit xenv -n py -- python scripts/fetch-buildkite-baseline.py
+    BUILDKITE_API_TOKEN=... calkit xenv -n py -- python scripts/fetch-buildkite-baseline.py
 """
 
 from __future__ import annotations
@@ -348,17 +351,19 @@ def main(argv=None) -> int:
         print(f"  the agents' loaded modules, and config {list(IDENTITY_CONFIG_ENV)}")
         print("  plus a per-build SYPD series from the same list call")
         print(f"  writing {args.out} and caching bytes under {args.cache_dir}/")
-        print("\nNo network touched. Set BUILDKITE_PAT and drop --dry-run to run it.")
+        print("\nNo network touched. Set BUILDKITE_API_TOKEN and drop --dry-run to run it.")
         return 0
 
     # Deliberately not bk.load_token(): that loads a .env file as well. The
     # token is taken from the process environment and nowhere else.
-    token = os.getenv("BUILDKITE_PAT")
+    # BUILDKITE_API_TOKEN is what `bk` itself reads, so it is the canonical
+    # name here too; BUILDKITE_PAT is the older one this repo used.
+    token = os.getenv("BUILDKITE_API_TOKEN") or os.getenv("BUILDKITE_PAT")
     if not token:
         advice = (
-            "No Buildkite token. Set BUILDKITE_PAT in the environment for one\n"
-            "command, e.g.\n\n"
-            "  BUILDKITE_PAT=... calkit xenv -n py --no-check -- \\\n"
+            "No Buildkite token. Set BUILDKITE_API_TOKEN in the environment for\n"
+            "one command, e.g.\n\n"
+            "  BUILDKITE_API_TOKEN=... calkit xenv -n py --no-check -- \\\n"
             "      python scripts/fetch-buildkite-baseline.py\n\n"
             "Use --dry-run to see the requests it would make without a token."
         )
@@ -370,7 +375,7 @@ def main(argv=None) -> int:
         # not what makes it citable. An existing record is left untouched
         # rather than overwritten with a no-token one.
         if os.path.exists(args.out):
-            print(f"No BUILDKITE_PAT; leaving {args.out} as fetched "
+            print(f"No Buildkite token; leaving {args.out} as fetched "
                   f"{(load_json(args.out) or {}).get('fetched_at', 'earlier')}.")
             print(advice, file=sys.stderr)
             return 0
@@ -382,7 +387,7 @@ def main(argv=None) -> int:
                 "branch": args.branch,
                 "fetched_at": None,
             }, f, indent=2, sort_keys=True)
-        print(f"No BUILDKITE_PAT; wrote {args.out} with status no_token.")
+        print(f"No Buildkite token; wrote {args.out} with status no_token.")
         print(advice, file=sys.stderr)
         return 0
     result = harvest(args, token)

@@ -5,10 +5,12 @@ description: Profiling GPU performance for CliMA.
 git_repo_url: https://github.com/petebachant/clima-gpu-profiling
 
 requirements:
-  # Read by scripts/fetch-buildkite-baseline.py, and by nothing else. Harvest
-  # only, so a read-only token is enough; the fetch never creates a build.
+  # Read by scripts/fetch-buildkite-baseline.py, and by Buildkite's own `bk`
+  # CLI, which takes this exact name with no config file -- so one variable
+  # serves both. Harvest only, so a read-only token is enough; nothing here
+  # creates a build.
   - kind: env-var
-    name: BUILDKITE_PAT
+    name: BUILDKITE_API_TOKEN
 
 questions:
   # Two questions, because this project has one job: find the current
@@ -618,7 +620,7 @@ pipeline:
     upstream-baseline:
       # Reads Buildkite over the network, which DVC cannot hash, so it always
       # runs for the same reason upstream-drift does. Harvest only: it never
-      # creates a build. Without BUILDKITE_PAT it leaves the cached record
+      # creates a build. With no token it leaves the cached record
       # untouched and exits 0, so the figure stays citable with no credential
       # and the pipeline does not need one to pass.
       always_run: true
