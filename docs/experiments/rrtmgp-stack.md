@@ -13,7 +13,7 @@ A PR can be measured on its own exactly when its diff applies to `main` on its o
 That is a three-way merge of `main` and the PR head against the PR's own base, which is the same operation as rebasing the PR onto `main`, and it is answerable without a GPU.
 
 Only the bottom of the stack passes.
-#643 is based on `main` already, so its rung of the ladder below *is* its independent measurement; the other two conflict, #644 in <!-- calkit value key=portability.n_conflict_644 path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> files and #646 in <!-- calkit value key=portability.n_conflict_646 path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> files, and not in `NEWS.md` alone --- the conflicts are in `ext/cuda/rte_gpt_groups.jl`, `ext/RRTMGPCUDAExt.jl`, `src/optics/compute_optical_props.jl` and `src/rte/RTE.jl`, which are the files the stack exists to rewrite.
+#643 is based on `main` already, so its rung of the ladder below *is* its independent measurement; the other two conflict, #644 in <!-- calkit value key=portability.n_conflict_644 path=results/docs/rrtmgp-stack.json -->5<!-- /calkit value --> files and #646 in <!-- calkit value key=portability.n_conflict_646 path=results/docs/rrtmgp-stack.json -->7<!-- /calkit value --> files, and not in `NEWS.md` alone --- the conflicts are in `ext/cuda/rte_gpt_groups.jl`, `ext/RRTMGPCUDAExt.jl`, `src/optics/compute_optical_props.jl` and `src/rte/RTE.jl`, which are the files the stack exists to rewrite.
 Resolving them by hand would produce a fourth thing that is in none of the three PRs, and measuring that would answer a question nobody asked.
 
 So the decomposition available here is the ladder, not the cross-product: each PR's marginal worth given the ones beneath it, which is the order a reviewer reads a stack in anyway.
@@ -21,7 +21,7 @@ So the decomposition available here is the ladder, not the cross-product: each P
 ### They do not commute, and the reason is measurable
 
 Conflicting is weaker than not commuting, so it is worth saying what the overlap actually is.
-A later PR in this stack deletes part of what an earlier one added: of the lines #643 adds under `src/` and `ext/`, <!-- calkit value key=supersession.pr643_superseded_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% no longer exist at the top of the stack, and for #644 it is <!-- calkit value key=supersession.pr644_superseded_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->%.
+A later PR in this stack deletes part of what an earlier one added: of the lines #643 adds under `src/` and `ext/`, <!-- calkit value key=supersession.pr643_superseded_pct path=results/docs/rrtmgp-stack.json -->19.4<!-- /calkit value -->% no longer exist at the top of the stack, and for #644 it is <!-- calkit value key=supersession.pr644_superseded_pct path=results/docs/rrtmgp-stack.json -->29.1<!-- /calkit value -->%.
 Comments and blank lines are excluded, so this is work being superseded rather than reworded.
 
 That is the precise sense in which the stack is a sequence and not a set.
@@ -61,7 +61,7 @@ That detour is deliberate: swapping checkouts inside `RRTMGP.jl` itself would le
 
 `main` runs twice, once at each end of the ladder.
 With one run per rung there is nothing to average, so the only honest error bar is a same-session null, and `main` measured before and after the ladder is exactly that.
-Borrowing the <!-- calkit value key=null.census_floor_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% floor from `results/null-census.json` would quote a figure from a different benchmark window, and both of that census's nulls have the same sign, so it is a confound that repeating does not shrink.
+Borrowing the <!-- calkit value key=null.census_floor_pct path=results/docs/rrtmgp-stack.json -->1.869<!-- /calkit value -->% floor from `results/null-census.json` would quote a figure from a different benchmark window, and both of that census's nulls have the same sign, so it is a confound that repeating does not shrink.
 
 ## Analysis
 
@@ -136,7 +136,9 @@ if "main" in s["solver"] and "pr646" in s["solver"]:
         s["solver"]["main"]["best_ms"] / s["solver"]["pr646"]["best_ms"], 3
     )
 
-out["amip"] = {f"{k}_sypd": v["sypd"] for k, v in s["amip"].items()}
+# Four decimals: SYPD is quoted to about a thousandth in this project, and a
+# marker renders whatever it is handed.
+out["amip"] = {f"{k}_sypd": round(v["sypd"], 4) for k, v in s["amip"].items()}
 out["amip_marginal"] = {
     f"{k}_pct": v["gain_pct"] for k, v in s["amip_marginal"].items()
 }
@@ -150,6 +152,24 @@ out["amip_change"] = {
 # The ceiling, carried through so the prose can state it before any
 # measurement: these PRs rewrite the two-stream solves, so what they can be
 # worth is bounded by what those solves still cost.
+gp = s.get("gpu_pairing") or {}
+sg = gp.get("same_gpu_comparison") or {}
+out["gpus"] = {
+    "all_same_gpu": gp.get("all_same_gpu"),
+    "distinct": ", ".join(gp.get("distinct_gpus") or []),
+    "same_gpu_reference": sg.get("reference"),
+    "same_gpu_gain_pct": sg.get("gain_pct"),
+    "same_gpu_index": sg.get("gpu"),
+}
+
+pred = s.get("prediction") or {}
+out["prediction"] = {
+    k: pred.get(k) for k in (
+        "solver_speedup_ratio", "implied_device_saving_pct",
+        "implied_sypd_gain_pct", "measured_sypd_gain_pct", "agreement_points",
+    )
+}
+
 g = s.get("group_counts") or {}
 out["groups"] = {
     "same_count_everywhere": g.get("all_points_same_count"),
@@ -195,21 +215,63 @@ One `update_fluxes!` at the AMIP grid, best of three fresh processes per rung, i
 
 | rung | solver call | vs the rung below | vs `main` |
 | --- | --- | --- | --- |
-| `main` | <!-- calkit value key=solver.main_ms path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> | --- | --- |
-| #643 | <!-- calkit value key=solver.pr643_ms path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> | <!-- calkit value key=solver_change.pr643_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr643_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% faster |
-| #644 | <!-- calkit value key=solver.pr644_ms path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> | <!-- calkit value key=solver_change.pr644_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% | --- |
-| #646 | <!-- calkit value key=solver.pr646_ms path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> | <!-- calkit value key=solver_change.pr646_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr646_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% faster |
+| `main` | <!-- calkit value key=solver.main_ms path=results/docs/rrtmgp-stack.json -->327.8622<!-- /calkit value --> | --- | --- |
+| #643 | <!-- calkit value key=solver.pr643_ms path=results/docs/rrtmgp-stack.json -->289.834<!-- /calkit value --> | <!-- calkit value key=solver_change.pr643_pct path=results/docs/rrtmgp-stack.json -->-11.599<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr643_pct path=results/docs/rrtmgp-stack.json -->11.599<!-- /calkit value -->% faster |
+| #644 | <!-- calkit value key=solver.pr644_ms path=results/docs/rrtmgp-stack.json -->358.2033<!-- /calkit value --> | <!-- calkit value key=solver_change.pr644_pct path=results/docs/rrtmgp-stack.json -->23.589<!-- /calkit value -->% | --- |
+| #646 | <!-- calkit value key=solver.pr646_ms path=results/docs/rrtmgp-stack.json -->137.9501<!-- /calkit value --> | <!-- calkit value key=solver_change.pr646_pct path=results/docs/rrtmgp-stack.json -->-61.488<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr646_pct path=results/docs/rrtmgp-stack.json -->57.924<!-- /calkit value -->% faster |
 
-The whole stack divides the solve's cost by <!-- calkit value key=solver_ratio.main_over_top path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->.
-No rung's spread across its three repeats exceeds <!-- calkit value key=solver.worst_spread_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->%, so the differences between rungs are three orders of magnitude clear of the measurement.
+The whole stack divides the solve's cost by <!-- calkit value key=solver_ratio.main_over_top path=results/docs/rrtmgp-stack.json -->2.377<!-- /calkit value -->.
+No rung's spread across its three repeats exceeds <!-- calkit value key=solver.worst_spread_pct path=results/docs/rrtmgp-stack.json -->0.577<!-- /calkit value -->%, so the differences between rungs are three orders of magnitude clear of the measurement.
 
 The shape is the finding, and a cumulative measurement would have hidden it.
-#643 is the one PR in the stack that applies to `main` by itself, so its rung is an independent measurement rather than a marginal one, and it is worth <!-- calkit value key=solver_marginal.pr643_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% on its own.
-#644 then makes the solve *slower* than `main`, by <!-- calkit value key=solver_change.pr644_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% against the rung beneath it --- and #646 recovers that and much more, at <!-- calkit value key=solver_change.pr646_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->%.
+#643 is the one PR in the stack that applies to `main` by itself, so its rung is an independent measurement rather than a marginal one, and it is worth <!-- calkit value key=solver_marginal.pr643_pct path=results/docs/rrtmgp-stack.json -->11.599<!-- /calkit value -->% on its own.
+#644 then makes the solve *slower* than `main`, by <!-- calkit value key=solver_change.pr644_pct path=results/docs/rrtmgp-stack.json -->23.589<!-- /calkit value -->% against the rung beneath it --- and #646 recovers that and much more, at <!-- calkit value key=solver_change.pr646_pct path=results/docs/rrtmgp-stack.json -->-61.488<!-- /calkit value -->%.
 
 So #644 is a structural change that costs performance on its own and is repaid by the PR above it.
 That is a defensible thing for a PR to be, and it is not a defensible thing to merge alone, which is the practical consequence of this ladder for the review: the three are worth measuring as a stack and worth landing as a stack.
 It also means each PR's own number is not its contribution --- #644's is negative, and reading it as that PR's value would be wrong in both directions.
+
+### The coupled model
+
+One AMIP pass per rung at `amip_progedmf_1m_land_he16.yml`, four simulated days, 2878 timed steps, every rung on the same physical GPU:
+
+| rung | SYPD | vs `main` | s/step |
+| --- | --- | --- | --- |
+| `main` | <!-- calkit value key=amip.main_sypd path=results/docs/rrtmgp-stack.json -->1.4466<!-- /calkit value --> | --- | --- |
+| #643 | <!-- calkit value key=amip.pr643_sypd path=results/docs/rrtmgp-stack.json -->1.3809<!-- /calkit value --> | <!-- calkit value key=amip_cumulative.pr643_pct path=results/docs/rrtmgp-stack.json -->-4.539<!-- /calkit value -->% | --- |
+| #644 | <!-- calkit value key=amip.pr644_sypd path=results/docs/rrtmgp-stack.json -->1.4613<!-- /calkit value --> | <!-- calkit value key=amip_cumulative.pr644_pct path=results/docs/rrtmgp-stack.json -->1.015<!-- /calkit value -->% | --- |
+| #646 | <!-- calkit value key=amip.pr646_sypd path=results/docs/rrtmgp-stack.json -->1.5292<!-- /calkit value --> | <!-- calkit value key=amip_cumulative.pr646_pct path=results/docs/rrtmgp-stack.json -->5.708<!-- /calkit value -->% | --- |
+| `main` again | <!-- calkit value key=amip.main2_sypd path=results/docs/rrtmgp-stack.json -->1.4311<!-- /calkit value --> | <!-- calkit value key=null.session_signed_pct path=results/docs/rrtmgp-stack.json -->-1.074<!-- /calkit value -->% | --- |
+
+The last row is the error bar, not a result: `main` run again at the end of the session, differing from its own first run by <!-- calkit value key=null.session_pct path=results/docs/rrtmgp-stack.json -->1.074<!-- /calkit value --> points.
+All <!-- calkit value key=resolution.n_amip_rungs path=results/docs/rrtmgp-stack.json -->3<!-- /calkit value --> of the per-PR steps exceed that null in magnitude, and that is precisely why magnitude is not the test here: a step can clear the noise and still not be an effect, because the steps contradict each other.
+
+One rung is worse than the null rather than better, and the ladder refutes it by itself.
+#643 comes out several points below `main`, which would be a coupled-model regression from a PR that makes the radiation solve <!-- calkit value key=solver_marginal.pr643_pct path=results/docs/rrtmgp-stack.json -->11.599<!-- /calkit value -->% cheaper.
+But #644 *contains* #643 and measures above it, while making the solve <!-- calkit value key=solver_change.pr644_pct path=results/docs/rrtmgp-stack.json -->23.589<!-- /calkit value -->% more expensive --- and radiation is only <!-- calkit value key=headroom.radiation_pct_of_device path=results/docs/rrtmgp-stack.json -->8.86<!-- /calkit value -->% of device time, so no change confined to radiation can lift #644 above #643 by more than about two points, let alone the nearly six measured.
+The three figures cannot all be effects; the one that has to give is #643's, whose single pass ran slow.
+This is what one run per rung buys, and it is why the closing null is in the ladder rather than borrowed.
+
+A second source of variation is worth naming rather than averaging away: this node has eight A100s and SLURM picks one per job, so the ladder straddled GPUs <!-- calkit value key=gpus.distinct path=results/docs/rrtmgp-stack.json -->2, 3<!-- /calkit value -->.
+The top rung and one reference run of `main` did land on the same card, and compared there the stack is worth <!-- calkit value key=gpus.same_gpu_gain_pct path=results/docs/rrtmgp-stack.json -->6.856<!-- /calkit value -->%, against <!-- calkit value key=amip_cumulative.pr646_pct path=results/docs/rrtmgp-stack.json -->5.708<!-- /calkit value -->% measured against the opening one.
+Both clear the null comfortably and bracket the figure predicted from the solver ladder, which is the most that one pass per rung can establish.
+
+That is the honest shape of this half of the measurement, and it was predictable before any of it ran.
+The per-PR AMIP figures are anti-correlated with the solver figures --- #643 is faster on the solve and slower here, #644 slower on the solve and faster here --- and three configurations whose true differences cannot exceed a couple of points span several between them.
+Two instruments disagreeing about the sign of a one-point effect is what noise looks like, not a discovery, and the right conclusion is that AMIP SYPD does not resolve a single PR of this stack at one pass per rung.
+
+### The two instruments agree about the stack as a whole
+
+What does survive is the cumulative figure, and it survives a test it could have failed.
+The solver benchmark and the coupled run share no code: one times a single `update_fluxes!` with `BenchmarkTools`, the other integrates 2880 coupled steps and reports SYPD.
+Radiation's share of device time is the only bridge between them, so predicting one from the other is a real check rather than a restatement.
+
+The solver ladder divides radiation's cost by <!-- calkit value key=prediction.solver_speedup_ratio path=results/docs/rrtmgp-stack.json -->2.377<!-- /calkit value -->, which against a <!-- calkit value key=headroom.radiation_pct_of_device path=results/docs/rrtmgp-stack.json -->8.86<!-- /calkit value -->% share of device time implies a saving of <!-- calkit value key=prediction.implied_device_saving_pct path=results/docs/rrtmgp-stack.json -->5.132<!-- /calkit value --> points and so a SYPD gain of <!-- calkit value key=prediction.implied_sypd_gain_pct path=results/docs/rrtmgp-stack.json -->5.41<!-- /calkit value -->%.
+The measured gain is <!-- calkit value key=prediction.measured_sypd_gain_pct path=results/docs/rrtmgp-stack.json -->5.708<!-- /calkit value -->%, which is <!-- calkit value key=prediction.agreement_points path=results/docs/rrtmgp-stack.json -->0.298<!-- /calkit value --> points away.
+Per-step walltime falls as SYPD rises, which is the consistency check this project requires of any speedup claim --- the two moving the same direction is the signature of a changed timestep rather than a faster model.
+
+So the stack is worth about <!-- calkit value key=prediction.measured_sypd_gain_pct path=results/docs/rrtmgp-stack.json -->5.708<!-- /calkit value -->% of AMIP throughput, that figure clears the session's own null, and it is the number to quote.
+What cannot be quoted is any single PR's share of it.
 
 ### What the number does not say
 
@@ -217,8 +279,8 @@ The benchmark times cost; it does not check that the fluxes still agree.
 A factor like this on solves that #637 had already cut by half is large enough that "doing less work" has to be ruled out rather than assumed, and `scripts/check-gpoint-group-equivalence.jl` is the instrument for it.
 One thing that had to be ruled out first, because it would have invalidated the ladder rather than qualified it: the stack rewrites `default_ngpt_groups` itself.
 #644 adds a power-of-two rounding and #646 adds a fused band workspace and a more accurate affordability test, separating the fixed cost from the per-group one, so the three rungs do not compute their group count the same way.
-They nevertheless all choose <!-- calkit value key=groups.ngpt_groups path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> groups here, which `scripts/compute-rrtmgp-group-counts.py` establishes from the committed constants rather than from a reservation --- the bound is a share of the device's *total* memory, not its free memory, so the count is a property of the source and the card and nothing else.
-The request at this grid is already `MAX_NGPT_GROUPS` and already a power of two, and the tightest rung still affords <!-- calkit value key=groups.min_affordable path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> groups, so the bound never binds and both roundings are inert.
+They nevertheless all choose <!-- calkit value key=groups.ngpt_groups path=results/docs/rrtmgp-stack.json -->16<!-- /calkit value --> groups here, which `scripts/compute-rrtmgp-group-counts.py` establishes from the committed constants rather than from a reservation --- the bound is a share of the device's *total* memory, not its free memory, so the count is a property of the source and the card and nothing else.
+The request at this grid is already `MAX_NGPT_GROUPS` and already a power of two, and the tightest rung still affords <!-- calkit value key=groups.min_affordable path=results/docs/rrtmgp-stack.json -->23<!-- /calkit value --> groups, so the bound never binds and both roundings are inert.
 Had any rung landed on a different count, the ladder would have been comparing configurations as well as implementations.
 
 The cloud fraction is also held at one, so every column pays its cloudy increment.

@@ -293,6 +293,67 @@ def main():
         except (KeyError, TypeError, ZeroDivisionError) as exc:
             headroom = {"error": f"could not read the ceiling: {exc}"}
 
+    # --- which physical GPU each rung was handed ---
+    # This node has eight A100s and SLURM picks one per job, so a ladder can
+    # straddle two cards. That is not fatal -- the cards are nominally
+    # identical -- but it is a second source of variation on top of time, and
+    # the honest thing is to say which rungs shared a card rather than to
+    # average over the question. Where the top rung and a reference run of
+    # main shared one, their comparison is quoted alongside the headline.
+    gpus = {k: (v.get("gpu") or "") for k, v in amip.items()}
+    same_gpu = {}
+    top_label = stack[-1]["label"]
+    if top_label in amip:
+        top_gpu = gpus.get(top_label)
+        refs = [k for k in ("main", "main2")
+                if k in amip and gpus.get(k) == top_gpu]
+        if refs:
+            ref = refs[-1]
+            g = pct(amip[top_label]["sypd"], amip[ref]["sypd"])
+            same_gpu = {
+                "top_label": top_label,
+                "reference": ref,
+                "gpu": top_gpu,
+                "gain_pct": round(g, 3),
+            }
+    gpu_pairing = {
+        "per_rung": gpus,
+        "distinct_gpus": sorted({g for g in gpus.values() if g}),
+        "all_same_gpu": len({g for g in gpus.values() if g}) <= 1,
+        "same_gpu_comparison": same_gpu,
+    }
+
+    # --- do the two instruments agree? ---
+    # The solver benchmark and the coupled run share no code: one times a single
+    # update_fluxes! with BenchmarkTools, the other integrates 2880 steps and
+    # reports SYPD. Radiation's share of device time is the only thing that
+    # connects them, so predicting one from the other is a real check rather
+    # than a restatement, and it is the check that says whether the cumulative
+    # figure means anything while the per-PR rungs sit under the noise.
+    prediction = {}
+    rad_pct = (headroom or {}).get("post_637_radiation_pct_of_device")
+    top = stack[-1]["label"]
+    if rad_pct and top in solver and "main" in solver:
+        ratio = solver["main"]["best_ms"] / solver[top]["best_ms"]
+        device_saving = rad_pct * (1.0 - 1.0 / ratio)
+        implied = 100.0 * device_saving / (100.0 - device_saving)
+        prediction = {
+            "solver_speedup_ratio": round(ratio, 3),
+            "radiation_pct_of_device": rad_pct,
+            "implied_device_saving_pct": round(device_saving, 3),
+            "implied_sypd_gain_pct": round(implied, 3),
+        }
+        measured = (amip_cumulative.get(top) or {}).get("gain_pct")
+        if measured is not None:
+            prediction["measured_sypd_gain_pct"] = measured
+            prediction["agreement_points"] = round(measured - implied, 3)
+        prediction["note"] = (
+            "The solver ladder and the AMIP ladder share no code. Radiation's "
+            "share of device time is the only bridge between them, so the "
+            "measured SYPD gain landing on the implied one is evidence that "
+            "both instruments are measuring the thing they claim to."
+        )
+
     out = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "question": "What is each PR in the RRTMGP two-stream stack worth, and "
@@ -307,8 +368,10 @@ def main():
         "amip_marginal": amip_marginal,
         "amip_cumulative": amip_cumulative,
         "session_null": null,
+        "gpu_pairing": gpu_pairing,
         "headroom": headroom,
         "group_counts": _read_group_counts(),
+        "prediction": prediction,
         "instrument": {
             "solver": "test/amip_solver_gpu_benchmark.jl from CliMA/RRTMGP.jl#642, "
                       "copied unmodified into all four checkouts",

@@ -88,6 +88,41 @@ questions:
           can be checked out and have no effect at all if it is not dev'd, so
           this is the difference between which commit and what ran.
 
+  - question: What is each PR in Dennis's RRTMGP two-stream stack worth, and can the three be separated?
+    answer: 'The stack divides the cost of the AMIP radiation solve by {solver_ratio}, worth {amip_gain:.2f}%
+      of AMIP throughput against a same-session null of {session_null:.2f}%. Only #643 applies to
+      main on its own, and #644 is {pr644_cost:.1f}% slower than the rung beneath it before #646
+      repays it, so the three are worth landing together and no single PR''s own number is its contribution.'
+    evidence:
+    - kind: document
+      path: docs/experiments/rrtmgp-stack.md
+      section: The two instruments agree about the stack as a whole
+      explanation: Why only one of the three PRs can be measured alone, what each is worth on the
+        solver call, why the per-PR AMIP figures do not resolve, and the prediction of the coupled
+        result from the solver result through radiation's share of device time -- two instruments
+        sharing no code, which is what makes the cumulative figure checkable rather than merely
+        reported.
+      git_ref: meas/2026-12-01-rrtmgp-stack
+    - kind: result
+      path: results/docs/rrtmgp-stack.json
+      values:
+        solver_ratio: prediction.solver_speedup_ratio
+        amip_gain: prediction.measured_sypd_gain_pct
+        session_null: null.session_pct
+        pr644_cost: solver_change.pr644_pct
+      explanation: 'The figures the write-up renders: each rung''s solver cost and SYPD, the marginal
+        and cumulative changes, the session''s own null, and the agreement between the predicted
+        and the measured SYPD gain.'
+      git_ref: meas/2026-12-01-rrtmgp-stack
+    - kind: result
+      path: results/experiments/rrtmgp-stack/stats.json
+      explanation: 'The experiment''s own results file, including the structural half that cost
+        no GPU time: which PRs apply to main alone and in how many files they conflict, how much
+        of each PR a later one deletes again, and the g-point group count each rung chooses -- a
+        ladder whose rungs solved different counts would be comparing configurations rather than
+        implementations.'
+      git_ref: meas/2026-12-01-rrtmgp-stack
+
 tables:
   - path: results/top-kernels.csv
     title: Top 20 GPU kernels, baseline vs. mod

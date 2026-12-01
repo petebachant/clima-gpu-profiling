@@ -16,11 +16,16 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
 LABEL=${1:?usage: run-rrtmgp-stack-amip.sh <label>}
+# The rung's name, which may differ from the stack point it runs: the closing
+# null re-runs main as `main2`. Writing to the point's name instead overwrote
+# the opening main's record before it could be kept, so the output is named
+# for the rung and the point is resolved separately.
+RUNG=${2:-$LABEL}
 STACK=/scratch/${USER}/rrtmgp-stack
 ARM=$STACK/arm
 POINT=$STACK/$LABEL
-RUNDIR=$STACK/run/$LABEL
-OUT=$REPO/results/experiments/rrtmgp-stack/amip/${LABEL}.json
+RUNDIR=$STACK/run/$RUNG
+OUT=$REPO/results/experiments/rrtmgp-stack/amip/${RUNG}.json
 
 source "$REPO/scripts/gpu-guard.sh"
 module purge
@@ -52,7 +57,7 @@ julia --project="$AMIP" "$AMIP/run_simulation.jl" \
 
 # SYPD and per-step walltime are the two figures run_simulation.jl reports. Read
 # them from the log rather than recomputing, so the record is what the run said.
-python3 - "$LABEL" "$SHA" "$LOG" "$OUT" <<'PYEOF'
+python3 - "$RUNG" "$SHA" "$LOG" "$OUT" <<'PYEOF'
 import json, re, sys, datetime, os
 label, sha, log, out = sys.argv[1:5]
 text = open(log, errors="replace").read()

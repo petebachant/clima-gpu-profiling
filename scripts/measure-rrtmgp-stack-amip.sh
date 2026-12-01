@@ -29,18 +29,13 @@ for rung in $RUNGS; do
     # each rung takes and releases its own reservation, so a shared node is
     # never held for the whole ladder.
     if [ -n "${SLURM_JOB_ID:-}" ]; then
-        runner=(bash scripts/run-rrtmgp-stack-amip.sh "$point")
+        runner=(bash scripts/run-rrtmgp-stack-amip.sh "$point" "$rung")
     else
         runner=(srun --gpus=1 --mpi=none --time=120
-                bash scripts/run-rrtmgp-stack-amip.sh "$point")
+                bash scripts/run-rrtmgp-stack-amip.sh "$point" "$rung")
     fi
     if "${runner[@]}"; then
-        # The runner writes results/.../amip/<point>.json; keep the rung's own
-        # copy so the closing null does not overwrite the opening one.
-        src=results/experiments/rrtmgp-stack/amip/${point}.json
-        dst=results/experiments/rrtmgp-stack/amip/${rung}.json
-        [ "$src" = "$dst" ] || cp "$src" "$dst"
-        echo "$rung OK -> $dst"
+        echo "$rung OK -> results/experiments/rrtmgp-stack/amip/${rung}.json"
     else
         echo "$rung FAILED (exit $?); continuing to the next rung" >&2
     fi

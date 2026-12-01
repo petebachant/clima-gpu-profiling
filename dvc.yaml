@@ -733,6 +733,19 @@ stages:
           persist: true
     desc: Automatically generated from the 'rrtmgp-stack/rrtmgp-stack-amip'
       stage in calkit.yaml. Changes made here will be overwritten.
+  rrtmgp-stack/group-counts:
+    cmd: calkit xenv -n py --no-check -- sh
+      .calkit/markdown/docs/experiments/rrtmgp-stack.md/group-counts.sh
+    deps:
+      - .calkit/markdown/docs/experiments/rrtmgp-stack.md/group-counts.sh
+      - scripts/compute-rrtmgp-group-counts.py
+      - .calkit/env-locks/py
+    outs:
+      - results/experiments/rrtmgp-stack/group-counts.json:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'rrtmgp-stack/group-counts' stage in
+      calkit.yaml. Changes made here will be overwritten.
   rrtmgp-stack/summarize:
     cmd: calkit xenv -n py --no-check -- sh
       .calkit/markdown/docs/experiments/rrtmgp-stack.md/summarize.sh
@@ -742,6 +755,7 @@ stages:
       - results/experiments/rrtmgp-stack/solver
       - results/experiments/rrtmgp-stack/amip
       - results/gpoint-groups.json
+      - results/experiments/rrtmgp-stack/group-counts.json
       - .calkit/env-locks/py
     outs:
       - results/experiments/rrtmgp-stack/stats.json:

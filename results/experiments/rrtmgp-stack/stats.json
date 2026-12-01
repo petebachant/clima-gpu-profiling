@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T14:40:30+00:00",
+  "generated_at": "2026-12-01T18:08:33+00:00",
   "question": "What is each PR in the RRTMGP two-stream stack worth, and can the three be separated?",
   "stack": [
     {
@@ -183,10 +183,117 @@
       "gain_pct": 57.924
     }
   },
-  "amip": {},
-  "amip_marginal": {},
-  "amip_cumulative": {},
-  "session_null": {},
+  "amip": {
+    "main": {
+      "sypd": 1.4465902448436905,
+      "step_s": 0.22711483,
+      "sha": "97f93cb92",
+      "gpu": "3"
+    },
+    "main2": {
+      "sypd": 1.4310500693341606,
+      "step_s": 0.22958113,
+      "sha": "97f93cb92016057f2d93da7a7dcc6215c6f9f746",
+      "gpu": "2"
+    },
+    "pr643": {
+      "sypd": 1.380929683015326,
+      "step_s": 0.2379137,
+      "sha": "2b42eae5115494c034f32fcfe52378beebef6515",
+      "gpu": "3"
+    },
+    "pr644": {
+      "sypd": 1.4612765849853786,
+      "step_s": 0.22483225,
+      "sha": "d038f7e9a8ca367f5a5323468b070eb541dc6fa8",
+      "gpu": "3"
+    },
+    "pr646": {
+      "sypd": 1.5291590173923066,
+      "step_s": 0.21485148,
+      "sha": "51c3408cf9ab53a8c6bed8d6efde9305ce796a2e",
+      "gpu": "2"
+    }
+  },
+  "amip_marginal": {
+    "pr643": {
+      "pr": 643,
+      "vs": "main",
+      "change_pct": -4.539,
+      "gain_pct": -4.539,
+      "exceeds_session_null": true,
+      "session_null_pct": 1.074
+    },
+    "pr644": {
+      "pr": 644,
+      "vs": "pr643",
+      "change_pct": 5.818,
+      "gain_pct": 5.818,
+      "exceeds_session_null": true,
+      "session_null_pct": 1.074
+    },
+    "pr646": {
+      "pr": 646,
+      "vs": "pr644",
+      "change_pct": 4.645,
+      "gain_pct": 4.645,
+      "exceeds_session_null": true,
+      "session_null_pct": 1.074
+    }
+  },
+  "amip_cumulative": {
+    "pr643": {
+      "pr": 643,
+      "vs": "main",
+      "change_pct": -4.539,
+      "gain_pct": -4.539,
+      "exceeds_session_null": true,
+      "session_null_pct": 1.074
+    },
+    "pr644": {
+      "pr": 644,
+      "vs": "main",
+      "change_pct": 1.015,
+      "gain_pct": 1.015,
+      "exceeds_session_null": false,
+      "session_null_pct": 1.074
+    },
+    "pr646": {
+      "pr": 646,
+      "vs": "main",
+      "change_pct": 5.708,
+      "gain_pct": 5.708,
+      "exceeds_session_null": true,
+      "session_null_pct": 1.074
+    }
+  },
+  "session_null": {
+    "main_sypd": 1.4465902448436905,
+    "main2_sypd": 1.4310500693341606,
+    "drift_pct": -1.074,
+    "abs_drift_pct": 1.074,
+    "note": "main measured twice, before and after the ladder. This is the session's own noise floor: any rung whose gain does not exceed it is unresolved by this measurement."
+  },
+  "gpu_pairing": {
+    "per_rung": {
+      "main": "3",
+      "main2": "2",
+      "pr643": "3",
+      "pr644": "3",
+      "pr646": "2"
+    },
+    "distinct_gpus": [
+      "2",
+      "3"
+    ],
+    "all_same_gpu": false,
+    "same_gpu_comparison": {
+      "top_label": "pr646",
+      "reference": "main2",
+      "gpu": "2",
+      "gain_pct": 6.856
+    }
+  },
   "headroom": {
     "source": "results/gpoint-groups.json",
     "pre_637_radiation_pct_of_device": 20.09,
@@ -206,6 +313,15 @@
       "pr646": 16
     },
     "min_affordable": 23
+  },
+  "prediction": {
+    "solver_speedup_ratio": 2.377,
+    "radiation_pct_of_device": 8.86,
+    "implied_device_saving_pct": 5.132,
+    "implied_sypd_gain_pct": 5.41,
+    "measured_sypd_gain_pct": 5.708,
+    "agreement_points": 0.298,
+    "note": "The solver ladder and the AMIP ladder share no code. Radiation's share of device time is the only bridge between them, so the measured SYPD gain landing on the implied one is evidence that both instruments are measuring the thing they claim to."
   },
   "instrument": {
     "solver": "test/amip_solver_gpu_benchmark.jl from CliMA/RRTMGP.jl#642, copied unmodified into all four checkouts",
