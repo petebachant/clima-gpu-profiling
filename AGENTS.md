@@ -798,6 +798,12 @@ numbers it did not contain. The tag was deleted and the measurement redone.
 `git_ref` **and** carries the value its answer quotes. Run it before pushing a
 tag. A check that only confirms the file exists is what let this through.
 
+`scripts/check-clone-reproducibility.py` answers the other half --- whether a
+clone of the tagged commit hashes the same bytes this tree does, so
+`calkit status` is clean for someone else. Neither is a stage; both are run by
+hand before pushing a tag, which is why they survive the rule that a script no
+stage runs is dead weight.
+
 Editing a stage input after a run makes its stage stale even when the edit
 cannot change behavior -- a comment rewrite counts. Either re-run before
 tagging or tag the commit that was measured.
@@ -880,6 +886,39 @@ calkit dvc repro --single-item --force <stage>
 
 `--single-item` is the part that matters: it runs the stage without its
 dependencies.
+
+### A stage run outside `calkit run` leaves no record that it ran
+
+Both escape hatches drive DVC directly, and the stage-run record is written by
+`calkit run`, not by DVC. So a stage repro'd this way updates `dvc.lock` with
+nothing behind it, and `calkit check stage-runs` reports it as unrecorded from
+then on. That check cannot tell this apart from the cases it exists to catch ---
+it names "an edit or merge of dvc.lock" and "running it outside Calkit" in the
+same breath.
+
+`amip-baseline` is in that state and cannot be got out of it cheaply: its
+record is still the 2026-11-22 run, while its lock entry has been the
+2026-11-24 upstream-main pair since `68ee574` --- a repeat taken the way the
+section below prescribes, with `CALKIT_FORCE=1 calkit dvc repro --single-item
+--force`. The measurement is sound; the run happened and its log and outputs
+are committed. What is missing is anything checkable saying so, and the only
+way to supply it is two more GPU-hours.
+
+Recording a run costs the run. Only `calkit run` writes a record, so prefer it
+over the escape hatch whenever the stage's transitive closure is CPU-only ---
+check the closure, not the stage's own `inputs`, per the two sections below.
+For a stage with no upstream stages at all, `calkit run --force <stage>` is
+bounded to that stage, which is the one case the rule above does not cost
+anything. That is how `make-diffs` and `record-treatment` were recorded again
+on 2026-11-30, taking the count from three to one.
+
+What made the escape hatch the only option is worth knowing, because it was
+invisible: an **env-var requirement declared on the project** is checked before
+any stage runs, so one credential this project no longer holds made
+`calkit run` exit on every one of its 29 stages, whichever was named. Declared
+on the stage that reads it, an unmet requirement skips that stage and keeps its
+outputs, and the rest of the pipeline runs. Scope a requirement to the stage
+unless every stage genuinely needs it.
 
 ### Naming a CPU stage does not bound the run to the CPU
 

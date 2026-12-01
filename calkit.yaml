@@ -4,14 +4,6 @@ title: CliMA GPU profiling
 description: Profiling GPU performance for CliMA.
 git_repo_url: https://github.com/petebachant/clima-gpu-profiling
 
-requirements:
-  # Read by scripts/fetch-buildkite-baseline.py, and by Buildkite's own `bk`
-  # CLI, which takes this exact name with no config file -- so one variable
-  # serves both. Harvest only, so a read-only token is enough; nothing here
-  # creates a build.
-  - kind: env-var
-    name: BUILDKITE_API_TOKEN
-
 questions:
   # Two questions, because this project has one job: find the current
   # bottleneck and say what the change in front of it is worth. Every earlier
@@ -550,6 +542,19 @@ pipeline:
       # creates a build. With no token it leaves the cached record
       # untouched and exits 0, so the figure stays citable with no credential
       # and the pipeline does not need one to pass.
+      #
+      # The requirement is declared here rather than on the project, where it
+      # gated every `calkit run` whichever stage was named: on 2026-11-30 the
+      # whole pipeline was unrunnable on this machine for want of a token that
+      # only this stage reads, which left the DVC escape hatch as the only way
+      # to run anything -- and that records no run. Unmet here, this stage is
+      # skipped and keeps its outputs, which is the same outcome the script
+      # produces by itself. The name is Buildkite's own: `bk` reads
+      # BUILDKITE_API_TOKEN with no config file, so one variable serves both,
+      # and harvest-only means a read-only token is enough.
+      requirements:
+        - kind: env-var
+          name: BUILDKITE_API_TOKEN
       always_run: true
       kind: python-script
       environment: py
