@@ -55,6 +55,13 @@ julia> measure()            # edit, up-arrow, measure() again
 
 `measure()` reports the kernel's time against the session's reference, a control broadcast timed in the same round so device drift is visible rather than attributed to the edit, and whether the output still matches bit for bit. Microphysics accuracy is not a lever here, so `bitwise_identical = false` is a stop, not a trade.
 
+That REPL lives inside the reservation, so it dies with it. `KERNEL_REPL_LEASE=1` starts one outside instead, and `scripts/gpu-lease.jl` takes a GPU only when there is work for it: a parked `srun --gpus=1` job holds the gres so nobody else is handed the device, and `release_gpu!()` gives it back. What carries across leases is the session's compiled code, which is most of what the 19 minutes buys; device memory does not, so the model is rebuilt per lease.
+
+```sh
+KERNEL_REPL_LEASE=1 bash scripts/kernel-repl.sh
+julia> lease_gpu!(minutes = 120)   # ... work ... then release_gpu!()
+```
+
 **Getting the official number.** The pipeline measures end-to-end SYPD against a paired baseline arm, which is the only figure that answers "is the model faster". It is far coarser than the device profile — the null floor is around 1.9% — so an idea should clear the REPL loop before it costs a pipeline pass.
 
 ## Seeing what changed across packages

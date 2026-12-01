@@ -409,6 +409,29 @@ This applies to everything, not just the pipeline: quick kernel benchmarks,
 reservation. The Calkit pipeline stages already reserve their own GPUs through
 the `clima` SLURM environment, so `calkit run` is fine as-is.
 
+### The one exception, and what makes it one
+
+`scripts/gpu-lease.jl` drives a GPU from a process that is **not** inside the
+job holding it. That is possible only because `clima` is a single node, and it
+is legitimate only because of the placeholder: a `srun --gpus=1` job parked on
+`sleep infinity` holds the gres, so SLURM will not hand that device to anyone
+else while the REPL uses it. The reason to want this is that a REPL inside a
+reservation dies with it, and about 19 minutes of a cold start is compilation
+that the session could otherwise keep.
+
+What it buys is narrower than it looks. Device memory does not survive a
+release, so a simulation built under one lease is invalid under the next ---
+only this session's compiled code carries across. And nothing outside that
+file keeps the REPL on the right device, so `lease_gpu!` refuses rather than
+guesses: it will not run inside an allocation, will not accept a lease with no
+time limit (the limit is what bounds an orphan if the session dies), and
+errors if SLURM's three GPU variables disagree, because then one of them is a
+job-local index and using it would drive a device somebody else was allocated.
+A `Timer` watches the placeholder and says so when the reservation expires,
+since CUDA calls keep working on a device that is no longer ours.
+
+Anything else that uses a GPU outside a reservation is still the rule above.
+
 ## `clima` is a shared single node cluster
 
 We should usually only have one job in the queue during working hours,
