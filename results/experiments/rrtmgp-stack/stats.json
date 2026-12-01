@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T13:45:35+00:00",
+  "generated_at": "2026-12-01T14:10:36+00:00",
   "question": "What is each PR in the RRTMGP two-stream stack worth, and can the three be separated?",
   "stack": [
     {
@@ -104,6 +104,15 @@
   "amip_marginal": {},
   "amip_cumulative": {},
   "session_null": {},
+  "headroom": {
+    "source": "results/gpoint-groups.json",
+    "pre_637_radiation_pct_of_device": 20.09,
+    "pre_637_device_ms": 25498.4,
+    "post_637_device_ms": 22369.5,
+    "post_637_radiation_ms": 1982.1,
+    "post_637_radiation_pct_of_device": 8.86,
+    "note": "What the two-stream solves still cost on main, after #637 took 12.3 points of device time out of them. A PR stack that rewrites those solves cannot beat this even by making radiation free, and device time converts to SYPD at less than one for one."
+  },
   "instrument": {
     "solver": "test/amip_solver_gpu_benchmark.jl from CliMA/RRTMGP.jl#642, copied unmodified into all four checkouts",
     "amip": "ClimaCoupler experiments/AMIP at amip_progedmf_1m_land_he16.yml, baseline-arm worktrees with only RRTMGP varying",

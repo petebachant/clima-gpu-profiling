@@ -231,6 +231,45 @@ def main():
                 v["exceeds_session_null"] = abs(v["gain_pct"]) > floor
                 v["session_null_pct"] = floor
 
+    # --- the ceiling, from a measurement this project already owns ---
+    # These three PRs rewrite the two-stream solves, so whatever they are worth
+    # is bounded by what the two-stream solves still cost. results/gpoint-groups.json
+    # measured exactly that across #637, which is the squash that main now is:
+    # radiation was 20.1% of device time before it and a fraction of that after,
+    # so the bound applies to the ladder's own main rather than to a pre-#637 arm.
+    headroom = {}
+    gp_path = os.path.join(REPO, "results", "gpoint-groups.json")
+    if os.path.exists(gp_path):
+        with open(gp_path) as f:
+            gp = json.load(f)
+        try:
+            pre_ms = gp["device_total"]["baseline_elapsed_ms"]
+            post_ms = gp["device_total"]["mod_elapsed_ms"]
+            remaining_ms = 0.0
+            pre_pct = 0.0
+            for band in ("longwave", "shortwave"):
+                b = gp[band]
+                band_pre_ms = b["pct_of_device_baseline"] / 100.0 * pre_ms
+                pre_pct += b["pct_of_device_baseline"]
+                remaining_ms += band_pre_ms * (1.0 + b["change_pct"] / 100.0)
+            headroom = {
+                "source": "results/gpoint-groups.json",
+                "pre_637_radiation_pct_of_device": round(pre_pct, 2),
+                "pre_637_device_ms": pre_ms,
+                "post_637_device_ms": post_ms,
+                "post_637_radiation_ms": round(remaining_ms, 1),
+                "post_637_radiation_pct_of_device": round(
+                    100.0 * remaining_ms / post_ms, 2
+                ),
+                "note": "What the two-stream solves still cost on main, after "
+                        "#637 took 12.3 points of device time out of them. A PR "
+                        "stack that rewrites those solves cannot beat this even "
+                        "by making radiation free, and device time converts to "
+                        "SYPD at less than one for one.",
+            }
+        except (KeyError, TypeError, ZeroDivisionError) as exc:
+            headroom = {"error": f"could not read the ceiling: {exc}"}
+
     out = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "question": "What is each PR in the RRTMGP two-stream stack worth, and "
@@ -245,6 +284,7 @@ def main():
         "amip_marginal": amip_marginal,
         "amip_cumulative": amip_cumulative,
         "session_null": null,
+        "headroom": headroom,
         "instrument": {
             "solver": "test/amip_solver_gpu_benchmark.jl from CliMA/RRTMGP.jl#642, "
                       "copied unmodified into all four checkouts",

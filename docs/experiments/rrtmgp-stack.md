@@ -68,12 +68,12 @@ Borrowing the <!-- calkit value key=null.census_floor_pct path=results/docs/rrtm
 The ladder's two instruments and the stack's own structure are aggregated first, into the experiment's results file.
 The structural facts are computed here rather than written down --- whether each PR applies to `main` alone, and how much of each PR a later one deletes again --- because they are git questions with exact answers, and a typed-in exact answer is still a typed-in number.
 
-```sh calkit stage name=summarize environment=py outputs=[{path: results/experiments/rrtmgp-stack/stats.json, storage: git}] inputs=[scripts/summarize-rrtmgp-stack.py, results/experiments/rrtmgp-stack/solver, results/experiments/rrtmgp-stack/amip]
+```sh calkit stage name=summarize environment=py outputs=[{path: results/experiments/rrtmgp-stack/stats.json, storage: git}] inputs=[scripts/summarize-rrtmgp-stack.py, results/experiments/rrtmgp-stack/solver, results/experiments/rrtmgp-stack/amip, results/gpoint-groups.json]
 #!/usr/bin/env bash
 python scripts/summarize-rrtmgp-stack.py
 ```
 
-```python calkit stage name=values environment=py outputs=[{path: results/docs/rrtmgp-stack.json, storage: git}] inputs=[results/experiments/rrtmgp-stack/stats.json, results/null-census.json]
+```python calkit stage name=values environment=py outputs=[{path: results/docs/rrtmgp-stack.json, storage: git}] inputs=[results/experiments/rrtmgp-stack/stats.json, results/null-census.json, results/gpoint-groups.json]
 import json
 
 with open("results/experiments/rrtmgp-stack/stats.json") as f:
@@ -125,6 +125,15 @@ out["amip_marginal"] = {
 }
 out["amip_cumulative"] = {
     f"{k}_pct": v["gain_pct"] for k, v in s["amip_cumulative"].items()
+}
+
+# The ceiling, carried through so the prose can state it before any
+# measurement: these PRs rewrite the two-stream solves, so what they can be
+# worth is bounded by what those solves still cost.
+h = s.get("headroom") or {}
+out["headroom"] = {
+    "radiation_pct_of_device": h.get("post_637_radiation_pct_of_device"),
+    "pre_637_radiation_pct_of_device": h.get("pre_637_radiation_pct_of_device"),
 }
 
 # Two floors, deliberately both reported: this session's own null, which is
