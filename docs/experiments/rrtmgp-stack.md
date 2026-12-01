@@ -119,12 +119,27 @@ out["solver_cumulative"] = {
     f"{k}_pct": v["gain_pct"] for k, v in s["solver_cumulative"].items()
 }
 
+# Signed change as well as gain. One rung of this stack is slower than the one
+# below it, and a sentence about what it costs cannot quote a negative gain
+# without reading backwards.
+out["solver_change"] = {
+    f"{k}_pct": v["change_pct"] for k, v in s["solver_marginal"].items()
+}
+out["solver_ratio"] = {}
+if "main" in s["solver"] and "pr646" in s["solver"]:
+    out["solver_ratio"]["main_over_top"] = round(
+        s["solver"]["main"]["best_ms"] / s["solver"]["pr646"]["best_ms"], 3
+    )
+
 out["amip"] = {f"{k}_sypd": v["sypd"] for k, v in s["amip"].items()}
 out["amip_marginal"] = {
     f"{k}_pct": v["gain_pct"] for k, v in s["amip_marginal"].items()
 }
 out["amip_cumulative"] = {
     f"{k}_pct": v["gain_pct"] for k, v in s["amip_cumulative"].items()
+}
+out["amip_change"] = {
+    f"{k}_pct": v["change_pct"] for k, v in s["amip_marginal"].items()
 }
 
 # The ceiling, carried through so the prose can state it before any
@@ -162,4 +177,34 @@ with open("results/docs/rrtmgp-stack.json", "w") as f:
 
 ## What each PR is worth
 
-<!-- RESULTS: written once the ladder lands. -->
+### The solver call
+
+One `update_fluxes!` at the AMIP grid, best of three fresh processes per rung, in milliseconds:
+
+| rung | solver call | vs the rung below | vs `main` |
+| --- | --- | --- | --- |
+| `main` | <!-- calkit value key=solver.main_ms path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> | --- | --- |
+| #643 | <!-- calkit value key=solver.pr643_ms path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> | <!-- calkit value key=solver_change.pr643_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr643_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% faster |
+| #644 | <!-- calkit value key=solver.pr644_ms path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> | <!-- calkit value key=solver_change.pr644_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% | --- |
+| #646 | <!-- calkit value key=solver.pr646_ms path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> | <!-- calkit value key=solver_change.pr646_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr646_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% faster |
+
+The whole stack divides the solve's cost by <!-- calkit value key=solver_ratio.main_over_top path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->.
+No rung's spread across its three repeats exceeds <!-- calkit value key=solver.worst_spread_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->%, so the differences between rungs are three orders of magnitude clear of the measurement.
+
+The shape is the finding, and a cumulative measurement would have hidden it.
+#643 is the one PR in the stack that applies to `main` by itself, so its rung is an independent measurement rather than a marginal one, and it is worth <!-- calkit value key=solver_marginal.pr643_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% on its own.
+#644 then makes the solve *slower* than `main`, by <!-- calkit value key=solver_change.pr644_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->% against the rung beneath it --- and #646 recovers that and much more, at <!-- calkit value key=solver_change.pr646_pct path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value -->%.
+
+So #644 is a structural change that costs performance on its own and is repaid by the PR above it.
+That is a defensible thing for a PR to be, and it is not a defensible thing to merge alone, which is the practical consequence of this ladder for the review: the three are worth measuring as a stack and worth landing as a stack.
+It also means each PR's own number is not its contribution --- #644's is negative, and reading it as that PR's value would be wrong in both directions.
+
+### What the number does not say
+
+The benchmark times cost; it does not check that the fluxes still agree.
+A factor like this on solves that #637 had already cut by half is large enough that "doing less work" has to be ruled out rather than assumed, and `scripts/check-gpoint-group-equivalence.jl` is the instrument for it.
+One concrete reason to care here: #646 rewrites `default_ngpt_groups` itself, rounding the requested count up with `nextpow` and the affordable count down with `prevpow`, and separating the fixed band workspaces from the per-group cost when deciding what fits.
+At this grid `cld(TARGET_GPT_GROUP_COLUMNS, ncol)` is exactly `MAX_NGPT_GROUPS`, so both roundings are inert unless the device memory bound binds --- which makes the group count a property of the GPU rather than of the source, and `scripts/probe-rrtmgp-stack-groups.jl` is what settles whether the rungs solved the same number of groups.
+
+The cloud fraction is also held at one, so every column pays its cloudy increment.
+That is the right choice for measuring cost and the wrong one for predicting a simulation, which is the other half of why the AMIP ladder exists.
