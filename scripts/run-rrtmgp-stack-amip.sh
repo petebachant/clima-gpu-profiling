@@ -58,7 +58,9 @@ label, sha, log, out = sys.argv[1:5]
 text = open(log, errors="replace").read()
 
 def last(pattern):
-    hits = re.findall(pattern, text)
+    # re.M, or `^` anchors to the start of the whole file and every anchored
+    # pattern below is dead code that silently falls through to a looser one.
+    hits = re.findall(pattern, text, re.M)
     return float(hits[-1]) if hits else None
 
 sypd = last(r"^\[ Info: SYPD: ([0-9.eE+-]+)", )
