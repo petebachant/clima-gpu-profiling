@@ -85,6 +85,29 @@ def tree_text(sha):
     return "\n".join(git("show", f"{sha}:{f}") for f in files)
 
 
+def _read_group_counts():
+    """What scripts/compute-rrtmgp-group-counts.py worked out, if it has run.
+
+    A ladder whose rungs solve different numbers of g-point groups compares
+    configurations as well as implementations, so this is a precondition of
+    the solver numbers meaning anything, not a footnote to them.
+    """
+    path = os.path.join(OUTDIR, "group-counts.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        g = json.load(f)
+    return {
+        "all_points_same_count": g.get("all_points_same_count"),
+        "ngpt_groups": g.get("ngpt_groups"),
+        "per_point": {k: v.get("ngpt_groups") for k, v in g.get("per_point", {}).items()},
+        "min_affordable": min(
+            (v.get("affordable") for v in g.get("per_point", {}).values()),
+            default=None,
+        ),
+    }
+
+
 def read_json_dir(d):
     recs = []
     if not os.path.isdir(d):
@@ -285,6 +308,7 @@ def main():
         "amip_cumulative": amip_cumulative,
         "session_null": null,
         "headroom": headroom,
+        "group_counts": _read_group_counts(),
         "instrument": {
             "solver": "test/amip_solver_gpu_benchmark.jl from CliMA/RRTMGP.jl#642, "
                       "copied unmodified into all four checkouts",

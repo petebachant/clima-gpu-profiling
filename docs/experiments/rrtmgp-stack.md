@@ -68,7 +68,12 @@ Borrowing the <!-- calkit value key=null.census_floor_pct path=results/docs/rrtm
 The ladder's two instruments and the stack's own structure are aggregated first, into the experiment's results file.
 The structural facts are computed here rather than written down --- whether each PR applies to `main` alone, and how much of each PR a later one deletes again --- because they are git questions with exact answers, and a typed-in exact answer is still a typed-in number.
 
-```sh calkit stage name=summarize environment=py outputs=[{path: results/experiments/rrtmgp-stack/stats.json, storage: git}] inputs=[scripts/summarize-rrtmgp-stack.py, results/experiments/rrtmgp-stack/solver, results/experiments/rrtmgp-stack/amip, results/gpoint-groups.json]
+```sh calkit stage name=group-counts environment=py outputs=[{path: results/experiments/rrtmgp-stack/group-counts.json, storage: git}] inputs=[scripts/compute-rrtmgp-group-counts.py]
+#!/usr/bin/env bash
+python scripts/compute-rrtmgp-group-counts.py
+```
+
+```sh calkit stage name=summarize environment=py outputs=[{path: results/experiments/rrtmgp-stack/stats.json, storage: git}] inputs=[scripts/summarize-rrtmgp-stack.py, results/experiments/rrtmgp-stack/solver, results/experiments/rrtmgp-stack/amip, results/gpoint-groups.json, results/experiments/rrtmgp-stack/group-counts.json]
 #!/usr/bin/env bash
 python scripts/summarize-rrtmgp-stack.py
 ```
@@ -145,6 +150,13 @@ out["amip_change"] = {
 # The ceiling, carried through so the prose can state it before any
 # measurement: these PRs rewrite the two-stream solves, so what they can be
 # worth is bounded by what those solves still cost.
+g = s.get("group_counts") or {}
+out["groups"] = {
+    "same_count_everywhere": g.get("all_points_same_count"),
+    "ngpt_groups": g.get("ngpt_groups"),
+    "min_affordable": g.get("min_affordable"),
+}
+
 h = s.get("headroom") or {}
 out["headroom"] = {
     "radiation_pct_of_device": h.get("post_637_radiation_pct_of_device"),
@@ -203,8 +215,11 @@ It also means each PR's own number is not its contribution --- #644's is negativ
 
 The benchmark times cost; it does not check that the fluxes still agree.
 A factor like this on solves that #637 had already cut by half is large enough that "doing less work" has to be ruled out rather than assumed, and `scripts/check-gpoint-group-equivalence.jl` is the instrument for it.
-One concrete reason to care here: #646 rewrites `default_ngpt_groups` itself, rounding the requested count up with `nextpow` and the affordable count down with `prevpow`, and separating the fixed band workspaces from the per-group cost when deciding what fits.
-At this grid `cld(TARGET_GPT_GROUP_COLUMNS, ncol)` is exactly `MAX_NGPT_GROUPS`, so both roundings are inert unless the device memory bound binds --- which makes the group count a property of the GPU rather than of the source, and `scripts/probe-rrtmgp-stack-groups.jl` is what settles whether the rungs solved the same number of groups.
+One thing that had to be ruled out first, because it would have invalidated the ladder rather than qualified it: the stack rewrites `default_ngpt_groups` itself.
+#644 adds a power-of-two rounding and #646 adds a fused band workspace and a more accurate affordability test, separating the fixed cost from the per-group one, so the three rungs do not compute their group count the same way.
+They nevertheless all choose <!-- calkit value key=groups.ngpt_groups path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> groups here, which `scripts/compute-rrtmgp-group-counts.py` establishes from the committed constants rather than from a reservation --- the bound is a share of the device's *total* memory, not its free memory, so the count is a property of the source and the card and nothing else.
+The request at this grid is already `MAX_NGPT_GROUPS` and already a power of two, and the tightest rung still affords <!-- calkit value key=groups.min_affordable path=results/docs/rrtmgp-stack.json -->0<!-- /calkit value --> groups, so the bound never binds and both roundings are inert.
+Had any rung landed on a different count, the ladder would have been comparing configurations as well as implementations.
 
 The cloud fraction is also held at one, so every column pays its cloudy increment.
 That is the right choice for measuring cost and the wrong one for predicting a simulation, which is the other half of why the AMIP ladder exists.
