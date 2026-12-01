@@ -687,6 +687,81 @@ stages:
           persist: false
     desc: Automatically generated from the 'readme/values' stage in calkit.yaml.
       Changes made here will be overwritten.
+  rrtmgp-stack/rrtmgp-stack-solver:
+    cmd: calkit scheduler batch --name rrtmgp-stack/rrtmgp-stack-solver
+      --environment clima --dep scripts/setup-rrtmgp-stack-worktrees.sh --dep
+      scripts/measure-rrtmgp-stack-solver.sh --dep
+      scripts/measure-rrtmgp-solver.jl --dep .calkit/env-locks/clima --out
+      results/experiments/rrtmgp-stack/solver --option --gpus=1 --option
+      --time=150 --
+      .calkit/markdown/docs/experiments/rrtmgp-stack.md/rrtmgp-stack-solver.sh
+    deps:
+      - .calkit/markdown/docs/experiments/rrtmgp-stack.md/rrtmgp-stack-solver.sh
+      - scripts/setup-rrtmgp-stack-worktrees.sh
+      - scripts/measure-rrtmgp-stack-solver.sh
+      - scripts/measure-rrtmgp-solver.jl
+      - .calkit/env-locks/clima
+    outs:
+      - results/experiments/rrtmgp-stack/solver:
+          cache: false
+          persist: true
+      - .calkit/scheduler/logs/rrtmgp-stack/rrtmgp-stack-solver.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'rrtmgp-stack/rrtmgp-stack-solver'
+      stage in calkit.yaml. Changes made here will be overwritten.
+  rrtmgp-stack/rrtmgp-stack-amip:
+    cmd: calkit scheduler batch --name rrtmgp-stack/rrtmgp-stack-amip
+      --environment clima --dep scripts/setup-rrtmgp-stack-worktrees.sh --dep
+      scripts/measure-rrtmgp-stack-amip.sh --dep
+      scripts/run-rrtmgp-stack-amip.sh --dep .calkit/env-locks/clima --out
+      results/experiments/rrtmgp-stack/amip --option --gpus=1 --option
+      --time=400 --
+      .calkit/markdown/docs/experiments/rrtmgp-stack.md/rrtmgp-stack-amip.sh
+    deps:
+      - .calkit/markdown/docs/experiments/rrtmgp-stack.md/rrtmgp-stack-amip.sh
+      - scripts/setup-rrtmgp-stack-worktrees.sh
+      - scripts/measure-rrtmgp-stack-amip.sh
+      - scripts/run-rrtmgp-stack-amip.sh
+      - .calkit/env-locks/clima
+    outs:
+      - results/experiments/rrtmgp-stack/amip:
+          cache: false
+          persist: true
+      - .calkit/scheduler/logs/rrtmgp-stack/rrtmgp-stack-amip.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'rrtmgp-stack/rrtmgp-stack-amip'
+      stage in calkit.yaml. Changes made here will be overwritten.
+  rrtmgp-stack/summarize:
+    cmd: calkit xenv -n py --no-check -- sh
+      .calkit/markdown/docs/experiments/rrtmgp-stack.md/summarize.sh
+    deps:
+      - .calkit/markdown/docs/experiments/rrtmgp-stack.md/summarize.sh
+      - scripts/summarize-rrtmgp-stack.py
+      - results/experiments/rrtmgp-stack/solver
+      - results/experiments/rrtmgp-stack/amip
+      - .calkit/env-locks/py
+    outs:
+      - results/experiments/rrtmgp-stack/stats.json:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'rrtmgp-stack/summarize' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  rrtmgp-stack/values:
+    cmd: calkit xenv -n py --no-check -- python
+      .calkit/markdown/docs/experiments/rrtmgp-stack.md/values.py
+    deps:
+      - .calkit/markdown/docs/experiments/rrtmgp-stack.md/values.py
+      - results/experiments/rrtmgp-stack/stats.json
+      - results/null-census.json
+      - .calkit/env-locks/py
+    outs:
+      - results/docs/rrtmgp-stack.json:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'rrtmgp-stack/values' stage in
+      calkit.yaml. Changes made here will be overwritten.
   order-and-cap/order-and-cap:
     cmd: calkit scheduler batch --name order-and-cap/order-and-cap --environment
       clima --dep scripts/measure-order-and-cap.jl --dep
