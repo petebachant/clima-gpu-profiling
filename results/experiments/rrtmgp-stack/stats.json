@@ -1,0 +1,112 @@
+{
+  "generated_at": "2026-12-01T13:45:35+00:00",
+  "question": "What is each PR in the RRTMGP two-stream stack worth, and can the three be separated?",
+  "stack": [
+    {
+      "label": "main",
+      "pr": null,
+      "ref": "origin/main",
+      "sha": "97f93cb92016057f2d93da7a7dcc6215c6f9f746",
+      "short_sha": "97f93cb92",
+      "title": "upstream main",
+      "base_label": null
+    },
+    {
+      "label": "pr643",
+      "pr": 643,
+      "ref": "origin/dy/i32_indexing",
+      "sha": "2b42eae5115494c034f32fcfe52378beebef6515",
+      "short_sha": "2b42eae51",
+      "title": "Use 32-bit index arithmetic in GPU kernels",
+      "base_label": "main"
+    },
+    {
+      "label": "pr644",
+      "pr": 644,
+      "ref": "origin/dy/climacore_fusion",
+      "sha": "d038f7e9a8ca367f5a5323468b070eb541dc6fa8",
+      "short_sha": "d038f7e9a",
+      "title": "Apply ClimaCore-style fusion to two-stream solver",
+      "base_label": "pr643"
+    },
+    {
+      "label": "pr646",
+      "pr": 646,
+      "ref": "origin/dy/band_optics",
+      "sha": "51c3408cf9ab53a8c6bed8d6efde9305ce796a2e",
+      "short_sha": "51c3408cf",
+      "title": "Remove redundant work from the two-stream solves",
+      "base_label": "pr644"
+    }
+  ],
+  "portability": {
+    "pr643": {
+      "pr": 643,
+      "applies_to_main_alone": true,
+      "conflict_files": [],
+      "n_conflict_files": 0
+    },
+    "pr644": {
+      "pr": 644,
+      "applies_to_main_alone": false,
+      "conflict_files": [
+        "NEWS.md",
+        "ext/RRTMGPCUDAExt.jl",
+        "ext/cuda/rte_gpt_groups.jl",
+        "ext/cuda/rte_longwave_2stream.jl",
+        "ext/cuda/rte_shortwave_2stream.jl"
+      ],
+      "n_conflict_files": 5
+    },
+    "pr646": {
+      "pr": 646,
+      "applies_to_main_alone": false,
+      "conflict_files": [
+        "NEWS.md",
+        "ext/RRTMGPCUDAExt.jl",
+        "ext/cuda/rte_gpt_groups.jl",
+        "src/optics/compute_optical_props.jl",
+        "src/rte/RTE.jl",
+        "src/rte/gpt_groups.jl",
+        "test/all_sky_with_aerosols_utils.jl"
+      ],
+      "n_conflict_files": 7
+    },
+    "any_independent_arm_available": false
+  },
+  "supersession": {
+    "pr643": {
+      "pr": 643,
+      "added_lines": 124,
+      "surviving_at_top": 100,
+      "superseded_at_top": 24,
+      "superseded_pct": 19.4
+    },
+    "pr644": {
+      "pr": 644,
+      "added_lines": 237,
+      "surviving_at_top": 168,
+      "superseded_at_top": 69,
+      "superseded_pct": 29.1
+    },
+    "pr646": {
+      "pr": 646,
+      "added_lines": 1060,
+      "surviving_at_top": 1060,
+      "superseded_at_top": 0,
+      "superseded_pct": 0.0
+    }
+  },
+  "solver": {},
+  "solver_marginal": {},
+  "solver_cumulative": {},
+  "amip": {},
+  "amip_marginal": {},
+  "amip_cumulative": {},
+  "session_null": {},
+  "instrument": {
+    "solver": "test/amip_solver_gpu_benchmark.jl from CliMA/RRTMGP.jl#642, copied unmodified into all four checkouts",
+    "amip": "ClimaCoupler experiments/AMIP at amip_progedmf_1m_land_he16.yml, baseline-arm worktrees with only RRTMGP varying",
+    "float_type": "Float32"
+  }
+}

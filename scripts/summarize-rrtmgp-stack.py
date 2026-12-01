@@ -1,0 +1,273 @@
+"""Aggregate the RRTMGP PR-stack ladder into one results file.
+
+Everything the write-up quotes comes from here, including the structural facts
+about the stack -- whether each PR applies to main on its own, and how much of
+each PR's work a later PR deletes again. Those are git questions with exact
+answers, so they are computed rather than typed, the same rule the measured
+numbers follow.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RRTMGP = os.path.join(REPO, "RRTMGP.jl")
+OUTDIR = os.path.join(REPO, "results", "experiments", "rrtmgp-stack")
+
+# The ladder, bottom to top. `ref` is resolved to a SHA and recorded, because
+# all three branches have been force-pushed at least once: a branch name is not
+# a measurement's identity.
+STACK = [
+    ("main", None, "origin/main", "upstream main"),
+    ("pr643", 643, "origin/dy/i32_indexing", "Use 32-bit index arithmetic in GPU kernels"),
+    ("pr644", 644, "origin/dy/climacore_fusion", "Apply ClimaCore-style fusion to two-stream solver"),
+    ("pr646", 646, "origin/dy/band_optics", "Remove redundant work from the two-stream solves"),
+]
+
+
+def git(*args, repo=RRTMGP):
+    return subprocess.run(
+        ["git", "-C", repo] + list(args), capture_output=True, text=True
+    ).stdout
+
+
+def resolve(ref):
+    sha = git("rev-parse", ref).strip()
+    if not sha:
+        sys.exit(f"cannot resolve {ref} in {RRTMGP}; fetch the branches first")
+    return sha
+
+
+def applies_to_main(base_sha, head_sha, main_sha):
+    """Does this PR's diff apply to main by itself?
+
+    A 3-way merge of main and the PR head against the PR's own base is exactly
+    'this PR, rebased onto main'. Conflicts here are what make an independent
+    per-PR arm unavailable: resolving them would produce code in no PR.
+    """
+    r = subprocess.run(
+        ["git", "-C", RRTMGP, "merge-tree", "--write-tree",
+         "--merge-base", base_sha, main_sha, head_sha],
+        capture_output=True, text=True,
+    )
+    if r.returncode == 0:
+        return True, []
+    files = sorted(set(re.findall(r"^CONFLICT \([^)]*\): Merge conflict in (.+)$",
+                                  r.stdout, re.M)))
+    return False, files
+
+
+def hot_added_lines(base_sha, head_sha):
+    """Lines this PR adds under src/ and ext/, deduplicated.
+
+    Comments and blanks are dropped: a comment that a later PR rewords is not
+    work being superseded.
+    """
+    out = git("diff", "--unified=0", base_sha, head_sha, "--", "src/", "ext/")
+    added = set()
+    for line in out.splitlines():
+        if line.startswith("+") and not line.startswith("+++"):
+            s = line[1:].strip()
+            if s and not s.startswith("#"):
+                added.add(s)
+    return added
+
+
+def tree_text(sha):
+    files = [
+        f for f in git("ls-tree", "-r", "--name-only", sha).splitlines()
+        if f.startswith(("src/", "ext/")) and f.endswith(".jl")
+    ]
+    return "\n".join(git("show", f"{sha}:{f}") for f in files)
+
+
+def read_json_dir(d):
+    recs = []
+    if not os.path.isdir(d):
+        return recs
+    for name in sorted(os.listdir(d)):
+        if name.endswith(".json"):
+            with open(os.path.join(d, name)) as f:
+                recs.append(json.load(f))
+    return recs
+
+
+def pct(new, old):
+    """Percent change from old to new, positive meaning larger."""
+    return None if (old in (None, 0) or new is None) else 100.0 * (new - old) / old
+
+
+def main():
+    shas = {label: resolve(ref) for label, _, ref, _ in STACK}
+    main_sha = shas["main"]
+
+    stack = []
+    for i, (label, pr, ref, title) in enumerate(STACK):
+        stack.append({
+            "label": label,
+            "pr": pr,
+            "ref": ref,
+            "sha": shas[label],
+            "short_sha": shas[label][:9],
+            "title": title,
+            "base_label": STACK[i - 1][0] if i else None,
+        })
+
+    # --- can each PR be measured on its own? ---
+    portability = {}
+    for i, entry in enumerate(stack):
+        if entry["pr"] is None:
+            continue
+        base = shas[STACK[i - 1][0]]
+        ok, files = applies_to_main(base, entry["sha"], main_sha)
+        portability[entry["label"]] = {
+            "pr": entry["pr"],
+            "applies_to_main_alone": ok,
+            "conflict_files": files,
+            "n_conflict_files": len(files),
+        }
+    portability["any_independent_arm_available"] = all(
+        v["applies_to_main_alone"]
+        for k, v in portability.items() if isinstance(v, dict)
+    )
+
+    # --- how much of each PR survives to the top of the stack? ---
+    top_sha = stack[-1]["sha"]
+    top_text = tree_text(top_sha)
+    supersession = {}
+    for i, entry in enumerate(stack):
+        if entry["pr"] is None:
+            continue
+        added = hot_added_lines(shas[STACK[i - 1][0]], entry["sha"])
+        if not added:
+            continue
+        alive = sum(1 for line in added if line in top_text)
+        supersession[entry["label"]] = {
+            "pr": entry["pr"],
+            "added_lines": len(added),
+            "surviving_at_top": alive,
+            "superseded_at_top": len(added) - alive,
+            "superseded_pct": round(100.0 * (len(added) - alive) / len(added), 1),
+        }
+
+    # --- solver benchmark ---
+    solver_runs = read_json_dir(os.path.join(OUTDIR, "solver"))
+    solver = {}
+    for label in shas:
+        mins = sorted(r["min_ms"] for r in solver_runs if r.get("label") == label)
+        if not mins:
+            continue
+        solver[label] = {
+            "n_repeats": len(mins),
+            "best_ms": round(mins[0], 4),
+            "min_ms_each": [round(m, 4) for m in mins],
+            "spread_ms": round(mins[-1] - mins[0], 4),
+            "spread_pct": round(100.0 * (mins[-1] - mins[0]) / mins[0], 3),
+        }
+
+    # --- AMIP ---
+    amip_runs = {r["label"]: r for r in read_json_dir(os.path.join(OUTDIR, "amip"))}
+    amip = {}
+    for name, rec in amip_runs.items():
+        amip[name] = {"sypd": rec["sypd"], "step_s": rec.get("step_s"),
+                      "sha": rec.get("sha"), "gpu": rec.get("gpu")}
+
+    # The same-session null: main run twice around the ladder.
+    null = {}
+    if "main" in amip and "main2" in amip:
+        d = pct(amip["main2"]["sypd"], amip["main"]["sypd"])
+        null = {
+            "main_sypd": amip["main"]["sypd"],
+            "main2_sypd": amip["main2"]["sypd"],
+            "drift_pct": round(d, 3),
+            "abs_drift_pct": round(abs(d), 3),
+            "note": "main measured twice, before and after the ladder. This is "
+                    "the session's own noise floor: any rung whose gain does "
+                    "not exceed it is unresolved by this measurement.",
+        }
+
+    # --- marginal and cumulative, per instrument ---
+    def ladder(series, key, lower_is_better):
+        marginal, cumulative = {}, {}
+        base_val = series.get("main", {}).get(key)
+        for i, entry in enumerate(stack):
+            label = entry["label"]
+            if label not in series or entry["pr"] is None:
+                continue
+            prev_label = entry["base_label"]
+            if prev_label not in series:
+                continue
+            cur = series[label][key]
+            prev = series[prev_label][key]
+            m = pct(cur, prev)
+            c = pct(cur, base_val)
+            sign = -1.0 if lower_is_better else 1.0
+            marginal[label] = {
+                "pr": entry["pr"],
+                "vs": prev_label,
+                "change_pct": round(m, 3),
+                "gain_pct": round(sign * m, 3),
+            }
+            cumulative[label] = {
+                "pr": entry["pr"],
+                "vs": "main",
+                "change_pct": round(c, 3),
+                "gain_pct": round(sign * c, 3),
+            }
+        return marginal, cumulative
+
+    solver_marginal, solver_cumulative = ladder(solver, "best_ms", True)
+    amip_marginal, amip_cumulative = ladder(amip, "sypd", False)
+
+    # Flag any AMIP rung that the session's own null cannot resolve.
+    if null:
+        floor = null["abs_drift_pct"]
+        for d in (amip_marginal, amip_cumulative):
+            for label, v in d.items():
+                v["exceeds_session_null"] = abs(v["gain_pct"]) > floor
+                v["session_null_pct"] = floor
+
+    out = {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "question": "What is each PR in the RRTMGP two-stream stack worth, and "
+                    "can the three be separated?",
+        "stack": stack,
+        "portability": portability,
+        "supersession": supersession,
+        "solver": solver,
+        "solver_marginal": solver_marginal,
+        "solver_cumulative": solver_cumulative,
+        "amip": amip,
+        "amip_marginal": amip_marginal,
+        "amip_cumulative": amip_cumulative,
+        "session_null": null,
+        "instrument": {
+            "solver": "test/amip_solver_gpu_benchmark.jl from CliMA/RRTMGP.jl#642, "
+                      "copied unmodified into all four checkouts",
+            "amip": "ClimaCoupler experiments/AMIP at "
+                    "amip_progedmf_1m_land_he16.yml, baseline-arm worktrees with "
+                    "only RRTMGP varying",
+            "float_type": "Float32",
+        },
+    }
+
+    os.makedirs(OUTDIR, exist_ok=True)
+    path = os.path.join(OUTDIR, "stats.json")
+    with open(path, "w") as f:
+        json.dump(out, f, indent=2)
+        f.write("\n")
+    print(f"wrote {path}")
+    print(f"  stack points      : {len(stack)}")
+    print(f"  independent arms  : {portability['any_independent_arm_available']}")
+    print(f"  solver points     : {len(solver)}")
+    print(f"  amip points       : {len(amip)}")
+    if null:
+        print(f"  session null      : {null['abs_drift_pct']}%")
+
+
+if __name__ == "__main__":
+    main()
