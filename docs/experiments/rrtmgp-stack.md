@@ -139,6 +139,29 @@ if "main" in s["solver"] and "pr646" in s["solver"]:
 # Four decimals: SYPD is quoted to about a thousandth in this project, and a
 # marker renders whatever it is handed.
 out["amip"] = {f"{k}_sypd": round(v["sypd"], 4) for k, v in s["amip"].items()}
+# Step time is the quantity a speedup lowers; SYPD alone cannot tell a faster
+# solution from a coarser timestep, which this project has already been caught by.
+out["amip"].update(
+    {f"{k}_step_s": round(v["step_s"], 5) for k, v in s["amip"].items()}
+)
+
+# AGENTS.md: when SYPD and per-step walltime move the SAME direction, the
+# timestep changed and no kernel got faster. Assert the opposite here rather
+# than claiming it in prose, since a config drift would be invisible otherwise.
+def _opposed(a, b):
+    return (a["sypd"] > b["sypd"]) == (a["step_s"] < b["step_s"])
+
+
+_base = s["amip"]["main"]
+out["step_check"] = {
+    "n_rungs": sum(1 for k in s["amip"] if k != "main"),
+    "n_opposed": sum(
+        1 for k, v in s["amip"].items() if k != "main" and _opposed(v, _base)
+    ),
+}
+out["step_check"]["all_opposed"] = (
+    out["step_check"]["n_opposed"] == out["step_check"]["n_rungs"]
+)
 out["amip_marginal"] = {
     f"{k}_pct": v["gain_pct"] for k, v in s["amip_marginal"].items()
 }
@@ -213,12 +236,12 @@ with open("results/docs/rrtmgp-stack.json", "w") as f:
 
 One `update_fluxes!` at the AMIP grid, best of three fresh processes per rung, in milliseconds:
 
-| rung | solver call | vs the rung below | vs `main` |
+| rung | solver call | vs the rung below | vs `main`, + = faster |
 | --- | --- | --- | --- |
 | `main` | <!-- calkit value key=solver.main_ms path=results/docs/rrtmgp-stack.json -->327.8622<!-- /calkit value --> | --- | --- |
-| #643 | <!-- calkit value key=solver.pr643_ms path=results/docs/rrtmgp-stack.json -->289.834<!-- /calkit value --> | <!-- calkit value key=solver_change.pr643_pct path=results/docs/rrtmgp-stack.json -->-11.599<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr643_pct path=results/docs/rrtmgp-stack.json -->11.599<!-- /calkit value -->% faster |
-| #644 | <!-- calkit value key=solver.pr644_ms path=results/docs/rrtmgp-stack.json -->358.2033<!-- /calkit value --> | <!-- calkit value key=solver_change.pr644_pct path=results/docs/rrtmgp-stack.json -->23.589<!-- /calkit value -->% | --- |
-| #646 | <!-- calkit value key=solver.pr646_ms path=results/docs/rrtmgp-stack.json -->137.9501<!-- /calkit value --> | <!-- calkit value key=solver_change.pr646_pct path=results/docs/rrtmgp-stack.json -->-61.488<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr646_pct path=results/docs/rrtmgp-stack.json -->57.924<!-- /calkit value -->% faster |
+| #643 | <!-- calkit value key=solver.pr643_ms path=results/docs/rrtmgp-stack.json -->289.834<!-- /calkit value --> | <!-- calkit value key=solver_change.pr643_pct path=results/docs/rrtmgp-stack.json -->-11.599<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr643_pct path=results/docs/rrtmgp-stack.json -->11.599<!-- /calkit value -->% |
+| #644 | <!-- calkit value key=solver.pr644_ms path=results/docs/rrtmgp-stack.json -->358.2033<!-- /calkit value --> | <!-- calkit value key=solver_change.pr644_pct path=results/docs/rrtmgp-stack.json -->23.589<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr644_pct path=results/docs/rrtmgp-stack.json -->-9.254<!-- /calkit value -->% |
+| #646 | <!-- calkit value key=solver.pr646_ms path=results/docs/rrtmgp-stack.json -->137.9501<!-- /calkit value --> | <!-- calkit value key=solver_change.pr646_pct path=results/docs/rrtmgp-stack.json -->-61.488<!-- /calkit value -->% | <!-- calkit value key=solver_cumulative.pr646_pct path=results/docs/rrtmgp-stack.json -->57.924<!-- /calkit value -->% |
 
 The whole stack divides the solve's cost by <!-- calkit value key=solver_ratio.main_over_top path=results/docs/rrtmgp-stack.json -->2.377<!-- /calkit value -->.
 No rung's spread across its three repeats exceeds <!-- calkit value key=solver.worst_spread_pct path=results/docs/rrtmgp-stack.json -->0.577<!-- /calkit value -->%, so the differences between rungs are three orders of magnitude clear of the measurement.
@@ -233,16 +256,18 @@ It also means each PR's own number is not its contribution --- #644's is negativ
 
 ### The coupled model
 
-One AMIP pass per rung at `amip_progedmf_1m_land_he16.yml`, four simulated days, 2878 timed steps, every rung on the same physical GPU:
+One AMIP pass per rung at `amip_progedmf_1m_land_he16.yml`, four simulated days, 2878 timed steps, on whichever of this node's cards SLURM assigned (which is itself a source of variation, treated below):
 
 | rung | SYPD | vs `main` | s/step |
 | --- | --- | --- | --- |
-| `main` | <!-- calkit value key=amip.main_sypd path=results/docs/rrtmgp-stack.json -->1.4466<!-- /calkit value --> | --- | --- |
-| #643 | <!-- calkit value key=amip.pr643_sypd path=results/docs/rrtmgp-stack.json -->1.3809<!-- /calkit value --> | <!-- calkit value key=amip_cumulative.pr643_pct path=results/docs/rrtmgp-stack.json -->-4.539<!-- /calkit value -->% | --- |
-| #644 | <!-- calkit value key=amip.pr644_sypd path=results/docs/rrtmgp-stack.json -->1.4613<!-- /calkit value --> | <!-- calkit value key=amip_cumulative.pr644_pct path=results/docs/rrtmgp-stack.json -->1.015<!-- /calkit value -->% | --- |
-| #646 | <!-- calkit value key=amip.pr646_sypd path=results/docs/rrtmgp-stack.json -->1.5292<!-- /calkit value --> | <!-- calkit value key=amip_cumulative.pr646_pct path=results/docs/rrtmgp-stack.json -->5.708<!-- /calkit value -->% | --- |
-| `main` again | <!-- calkit value key=amip.main2_sypd path=results/docs/rrtmgp-stack.json -->1.4311<!-- /calkit value --> | <!-- calkit value key=null.session_signed_pct path=results/docs/rrtmgp-stack.json -->-1.074<!-- /calkit value -->% | --- |
+| `main` | <!-- calkit value key=amip.main_sypd path=results/docs/rrtmgp-stack.json -->1.4466<!-- /calkit value --> | --- | <!-- calkit value key=amip.main_step_s path=results/docs/rrtmgp-stack.json -->0.22711<!-- /calkit value --> |
+| #643 | <!-- calkit value key=amip.pr643_sypd path=results/docs/rrtmgp-stack.json -->1.3809<!-- /calkit value --> | <!-- calkit value key=amip_cumulative.pr643_pct path=results/docs/rrtmgp-stack.json -->-4.539<!-- /calkit value -->% | <!-- calkit value key=amip.pr643_step_s path=results/docs/rrtmgp-stack.json -->0.23791<!-- /calkit value --> |
+| #644 | <!-- calkit value key=amip.pr644_sypd path=results/docs/rrtmgp-stack.json -->1.4613<!-- /calkit value --> | <!-- calkit value key=amip_cumulative.pr644_pct path=results/docs/rrtmgp-stack.json -->1.015<!-- /calkit value -->% | <!-- calkit value key=amip.pr644_step_s path=results/docs/rrtmgp-stack.json -->0.22483<!-- /calkit value --> |
+| #646 | <!-- calkit value key=amip.pr646_sypd path=results/docs/rrtmgp-stack.json -->1.5292<!-- /calkit value --> | <!-- calkit value key=amip_cumulative.pr646_pct path=results/docs/rrtmgp-stack.json -->5.708<!-- /calkit value -->% | <!-- calkit value key=amip.pr646_step_s path=results/docs/rrtmgp-stack.json -->0.21485<!-- /calkit value --> |
+| `main` again | <!-- calkit value key=amip.main2_sypd path=results/docs/rrtmgp-stack.json -->1.4311<!-- /calkit value --> | <!-- calkit value key=null.session_signed_pct path=results/docs/rrtmgp-stack.json -->-1.074<!-- /calkit value -->% | <!-- calkit value key=amip.main2_step_s path=results/docs/rrtmgp-stack.json -->0.22958<!-- /calkit value --> |
 
+The step column is there as a consistency check, not as a second result: a run whose SYPD and whose seconds-per-step both rise has taken a coarser timestep rather than run faster, which this project has mistaken for a 10x speedup once before.
+All <!-- calkit value key=step_check.n_rungs path=results/docs/rrtmgp-stack.json -->4<!-- /calkit value --> rungs move the two in opposite directions against `main`, and that the check holds everywhere is <!-- calkit value key=step_check.all_opposed path=results/docs/rrtmgp-stack.json -->true<!-- /calkit value -->.
 The last row is the error bar, not a result: `main` run again at the end of the session, differing from its own first run by <!-- calkit value key=null.session_pct path=results/docs/rrtmgp-stack.json -->1.074<!-- /calkit value --> points.
 All <!-- calkit value key=resolution.n_amip_rungs path=results/docs/rrtmgp-stack.json -->3<!-- /calkit value --> of the per-PR steps exceed that null in magnitude, and that is precisely why magnitude is not the test here: a step can clear the noise and still not be an effect, because the steps contradict each other.
 
