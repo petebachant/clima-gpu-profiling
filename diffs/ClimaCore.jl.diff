@@ -1,5 +1,5 @@
 diff --git a/ClimaCore.jl/ext/cuda/cuda_utils.jl b/ClimaCore.jl-mod/ext/cuda/cuda_utils.jl
-index 1f79916..5b7a444 100644
+index bb25e54..646ee41 100644
 --- a/ClimaCore.jl/ext/cuda/cuda_utils.jl
 +++ b/ClimaCore.jl-mod/ext/cuda/cuda_utils.jl
 @@ -142,6 +142,39 @@ function max_active_blocks(threads_per_block, regs_per_thread, shmem_per_block)
@@ -225,7 +225,7 @@ index 1f79916..5b7a444 100644
  """
      auto_launch!(f!, args; [nitems], [config], [threads_s], [blocks_s], [shmem])
  
-@@ -687,6 +863,12 @@ function auto_launch!(
+@@ -687,6 +863,12 @@ launched, and the bytes it needs are returned instead (see `launch_slice_loop`).
  
      # Alternative to CUDA.@cuda that passes the kernel to launch_configuration.
      call = converted_kernel_call(f!, args)
@@ -266,7 +266,7 @@ index 286de4d..d4f1d3d 100644
  # positions shifted by its offset, which is zero for the Base.OneTo ranges
  # returned by eachindex.
 diff --git a/ClimaCore.jl/src/DataLayouts/loops.jl b/ClimaCore.jl-mod/src/DataLayouts/loops.jl
-index d820c45..972aeaa 100644
+index 93ef29f..29a3d80 100644
 --- a/ClimaCore.jl/src/DataLayouts/loops.jl
 +++ b/ClimaCore.jl-mod/src/DataLayouts/loops.jl
 @@ -16,6 +16,8 @@ end
@@ -296,17 +296,20 @@ index d820c45..972aeaa 100644
  @noinline throw_invalid_slice_mask(mask, op::O) where {O} =
      throw(ArgumentError(invalid_mask_string(mask, op)))
  @generated invalid_mask_string(
-@@ -1027,22 +1032,45 @@ end
-     return dest
- end
+@@ -1043,9 +1048,34 @@ end
  
--# _broadcast_getindex skips getindex's wrappers, which GPU compilation re-optimizes per
--# kernel. Point slices are 0-dimensional; the empty index avoids a constant to propagate.
--@inline function Base.copyto!(
-+@inline Base.copyto!(
-     dest::DataLayout,
-     arg::MaybeLazyDataLayout,
-     mask::DataMask = NoMask(),
+ # _broadcast_getindex skips getindex's wrappers, which GPU compilation re-optimizes per
+ # kernel. Point slices are 0-dimensional; the empty index avoids a constant to propagate.
+-@inline @noconsts function Base.copyto!(
++#
++# The body lives in `copyto_capped!` so that a call site can ask for a register cap.
++# `@noconsts` stops here rather than repeating on `copyto_capped!`: that function
++# propagates constants on purpose, because `maxregs` has to reach the compile as a
++# constant or the cap is silently dropped.
++@inline @noconsts Base.copyto!(
++    dest::DataLayout,
++    arg::MaybeLazyDataLayout,
++    mask::DataMask = NoMask(),
 +) = copyto_capped!(dest, arg, nothing, mask)
 +
 +"""
@@ -323,13 +326,13 @@ index d820c45..972aeaa 100644
 +the entry point inlining.
 +"""
 +@inline function copyto_capped!(
-+    dest::DataLayout,
-+    arg::MaybeLazyDataLayout,
+     dest::DataLayout,
+     arg::MaybeLazyDataLayout,
 +    maxregs,
-+    mask::DataMask = NoMask(),
+     mask::DataMask = NoMask(),
  )
      scope = DataScope(dest, arg)
-     dest_and_arg = Broadcast.broadcasted(tuple, written_layout(dest), arg)
+@@ -1053,11 +1083,16 @@ end
      size(dest) == size(dest_and_arg) ||
          throw(DimensionMismatch("DataLayout broadcast result exceeds destination size"))
      synchronize_shared_points(scope, dest, arg)
@@ -339,6 +342,7 @@ index d820c45..972aeaa 100644
 +        maxregs,
          view,
          dest_and_arg_point -> begin
+             @noconsts
              @inbounds (dest_point, arg_point) = dest_and_arg_point.args
 +            # _broadcast_getindex skips getindex's wrappers, which GPU compilation
 +            # re-optimizes per kernel. Point slices are 0-dimensional; the empty
@@ -415,15 +419,15 @@ index 7d0291e..3078775 100644
 +    return CartesianIndex(index[4], index[1], index[2], index[3])
 +end
 diff --git a/ClimaCore.jl/src/Fields/broadcast.jl b/ClimaCore.jl-mod/src/Fields/broadcast.jl
-index 90fd4f1..ec43540 100644
+index 110d17e..798dce3 100644
 --- a/ClimaCore.jl/src/Fields/broadcast.jl
 +++ b/ClimaCore.jl-mod/src/Fields/broadcast.jl
-@@ -323,12 +323,30 @@ Base.similar(bc::LazyField, ::Type{T}) where {T} =
+@@ -329,12 +329,30 @@ Base.eachindex(arg::LazyFieldOrData, args::LazyFieldOrData...) =
  
  # The mask is an optional positional argument, as for DataLayouts (see the
  # copyto! methods in DataLayouts/loops.jl).
--@inline function Base.copyto!(
-+@inline Base.copyto!(
+-@inline @noconsts function Base.copyto!(
++@inline @noconsts Base.copyto!(
      dest::Field,
      bc::LazyField,
      mask::DataLayouts.DataMask = get_mask(axes(dest)),
