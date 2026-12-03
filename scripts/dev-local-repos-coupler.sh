@@ -39,7 +39,13 @@ julia --project="$REPO_ROOT/ClimaCoupler.jl/$JULIA_PROJECT" -e "
 # predates the binary search that merged as CliMA/RRTMGP.jl#628, so a stack
 # taking the registry version benchmarks radiation ~27% slower than what the
 # nightly (which installs from main) actually runs. Dev'ing both arms at main
-# fixes the baseline and makes RRTMGP the treatment again.
+# fixes the baseline.
+#
+# The g-point-group treatment (CliMA/RRTMGP.jl#637 and its follow-ups) merged
+# upstream in v1.2.0 on 2026-12-02, and `RRTMGP.jl-mod` was resolved to main at
+# the 2026-12-03 re-baseline, so the two arms are now byte-identical here and
+# the pair is a null test. Radiation is baseline behavior; only a new treatment
+# in `RRTMGP.jl-mod` can make it a difference again.
 julia --project="$REPO_ROOT/ClimaCoupler.jl-mod/$JULIA_PROJECT" -e "
     import Pkg
     Pkg.develop(path=\"./ClimaCore.jl-mod\")

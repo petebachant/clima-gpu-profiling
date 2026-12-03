@@ -1,0 +1,209 @@
+arm = "mod"
+case_set = "split"
+climaatmos_commit = "883615e0f27e7c5d759c167dbf0ecf9c841df236"
+climaatmos_dirty = false
+climaatmos_path = "/home/pbachant/calkit/clima-gpu-profiling/ClimaAtmos.jl-mod"
+measured = "2026-12-02"
+note = "Compile-only census of the SGS-quadrature microphysics broadcast on the real AMIP he16 data layout, with parameters folded into Val as the model folds them. Registers, spill and block size are read from ClimaCore's RECORD_KERNELS launch record, so they are the kernel the model launches. `device_ms` is the best of seven CUDA-event timings of that launch on a varied state in which almost every cell carries condensate, so it prices the full-work path and runs about twice the profile's per-launch time on the model's mixed state. `out_bits_hash` is FNV-1a over the raw output bits of all points, so two arms agreeing on it computed the same thing exactly."
+
+[cases."accretion: 10 terms"]
+device_ms = 0.3758
+kernels_launched = 1
+local_bytes = 0
+maxthreads = 1024
+occupancy_pct = 100.0
+out_bits_hash = "90958f048e5b68b4"
+registers = 31
+warps_per_sm = 64
+
+    [cases."accretion: 10 terms".capped.128]
+    honored = true
+    local_bytes = 0
+    registers = 31
+    warps_per_sm = 64
+
+    [cases."accretion: 10 terms".capped.96]
+    honored = true
+    local_bytes = 0
+    registers = 31
+    warps_per_sm = 64
+
+[cases.auto_cap_decisions]
+
+[cases."autoconversion: 2 terms"]
+device_ms = 0.0993
+kernels_launched = 1
+local_bytes = 0
+maxthreads = 1024
+occupancy_pct = 100.0
+out_bits_hash = "af9ef2ff3d76064d"
+registers = 22
+warps_per_sm = 64
+
+    [cases."autoconversion: 2 terms".capped.128]
+    honored = true
+    local_bytes = 0
+    registers = 22
+    warps_per_sm = 64
+
+    [cases."autoconversion: 2 terms".capped.96]
+    honored = true
+    local_bytes = 0
+    registers = 22
+    warps_per_sm = 64
+
+[cases.band_check]
+checked = 256
+disagreements = 0
+edge_below_128 = 96
+edge_below_136 = 128
+edge_below_32 = -1
+edges_above = [32, 40, 48, 56, 64, 72, 80, 96, 128, 168]
+first_disagreement = "none"
+
+[cases."fused: full linearized step"]
+device_ms = 1.6814
+kernels_launched = 1
+local_bytes = 0
+maxthreads = 896
+occupancy_pct = 43.75
+out_bits_hash = "3d7c61ad625ab466"
+registers = 71
+warps_per_sm = 28
+
+    [cases."fused: full linearized step".capped.128]
+    honored = true
+    local_bytes = 0
+    registers = 72
+    warps_per_sm = 28
+
+    [cases."fused: full linearized step".capped.96]
+    honored = true
+    local_bytes = 0
+    registers = 72
+    warps_per_sm = 28
+
+[cases."melt + freeze: 3 terms"]
+device_ms = 0.2068
+kernels_launched = 1
+local_bytes = 0
+maxthreads = 1024
+occupancy_pct = 100.0
+out_bits_hash = "e12616bcaaa0c7cc"
+registers = 27
+warps_per_sm = 64
+
+    [cases."melt + freeze: 3 terms".capped.128]
+    honored = true
+    local_bytes = 0
+    registers = 27
+    warps_per_sm = 64
+
+    [cases."melt + freeze: 3 terms".capped.96]
+    honored = true
+    local_bytes = 0
+    registers = 27
+    warps_per_sm = 64
+
+[cases."reduction: linearize + BE solve"]
+device_ms = 0.3594
+kernels_launched = 1
+local_bytes = 0
+maxthreads = 1024
+occupancy_pct = 62.5
+out_bits_hash = "fa270006afb538c0"
+registers = 47
+warps_per_sm = 40
+
+    [cases."reduction: linearize + BE solve".capped.128]
+    honored = true
+    local_bytes = 0
+    registers = 47
+    warps_per_sm = 40
+
+    [cases."reduction: linearize + BE solve".capped.96]
+    honored = true
+    local_bytes = 0
+    registers = 47
+    warps_per_sm = 40
+
+[cases."state: clamps + sd + sat pressures"]
+device_ms = 0.2284
+kernels_launched = 1
+local_bytes = 0
+maxthreads = 1024
+occupancy_pct = 100.0
+out_bits_hash = "78338e2c815ba29e"
+registers = 25
+warps_per_sm = 64
+
+    [cases."state: clamps + sd + sat pressures".capped.128]
+    honored = true
+    local_bytes = 0
+    registers = 25
+    warps_per_sm = 64
+
+    [cases."state: clamps + sd + sat pressures".capped.96]
+    honored = true
+    local_bytes = 0
+    registers = 25
+    warps_per_sm = 64
+
+[cases.steps]
+1 = 64
+128 = 16
+168 = 12
+32 = 64
+40 = 48
+48 = 40
+56 = 36
+64 = 32
+72 = 28
+80 = 24
+96 = 20
+
+[cases."vapor: 4 phase changes"]
+device_ms = 0.0932
+kernels_launched = 1
+local_bytes = 0
+maxthreads = 1024
+occupancy_pct = 100.0
+out_bits_hash = "90f45a947a7a0325"
+registers = 12
+warps_per_sm = 64
+
+    [cases."vapor: 4 phase changes".capped.128]
+    honored = true
+    local_bytes = 0
+    registers = 12
+    warps_per_sm = 64
+
+    [cases."vapor: 4 phase changes".capped.96]
+    honored = true
+    local_bytes = 0
+    registers = 12
+    warps_per_sm = 64
+
+[layout]
+Nh = 1536
+Nij = 6
+Nv = 79
+float_type = "Float32"
+points = 4368384
+
+[processes]
+cloud_ice_formation = "Nothing"
+cloud_ice_melt = "CloudMicrophysics.Parameters.CloudIceMelt"
+cloud_ice_rain_accretion = "CloudMicrophysics.Parameters.CloudIceRainAccretion"
+cloud_ice_snow_accretion = "CloudMicrophysics.Parameters.CloudIceSnowAccretion"
+cloud_liquid_formation = "Nothing"
+cloud_liquid_freezing = "CloudMicrophysics.Parameters.HomogeneousAndHeterogeneous"
+cloud_liquid_rain_accretion = "CloudMicrophysics.Parameters.CloudLiquidRainAccretion"
+cloud_liquid_snow_accretion = "CloudMicrophysics.Parameters.CloudLiquidSnowAccretion"
+rain_autoconversion = "CloudMicrophysics.Parameters.Kessler1M"
+rain_condensation_evaporation = "Nothing"
+rain_snow_accretion = "CloudMicrophysics.Parameters.RainSnowAccretion"
+snow_autoconversion = "CloudMicrophysics.Parameters.NoSupersaturation"
+snow_deposition_sublimation = "Nothing"
+snow_melt = "CloudMicrophysics.Parameters.SnowMelt"
+vapor_relaxation = "CloudMicrophysics.Parameters.JointVaporRelaxation"
