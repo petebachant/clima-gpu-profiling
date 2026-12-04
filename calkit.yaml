@@ -169,6 +169,13 @@ environments:
     kind: uv-venv
     prefix: .venv
     python: "3.13"
+  nc:
+    # Only diff-amip-outputs reads NetCDF; keeping it out of py leaves the
+    # other analysis stages' environment, and so their staleness, alone.
+    path: requirements-nc.txt
+    kind: uv-venv
+    prefix: .venv-nc
+    python: "3.13"
 
 pipeline:
   stages:
@@ -441,8 +448,7 @@ pipeline:
       kind: shell-script
       environment: clima
       script_path: scripts/run-julia-script.sh
-      # CliMA/RRTMGP.jl#637, the g-point group split, is the treatment under
-      # test. `env_default_options` defaults to `replace`, so the clima
+      # `env_default_options` defaults to `replace`, so the clima
       # environment's --gpus=1 and --time=120 must be restated here.
       scheduler:
         options:
@@ -470,6 +476,43 @@ pipeline:
         - ClimaAtmos.jl-mod/src
         - ClimaAtmos.jl-mod/toml
         - ClimaAtmos.jl-mod/config
+    diff-amip-outputs:
+      # Whether the treatment changes the answers. AMIP runs here are
+      # deterministic, so two identical arms agree to the bit and any
+      # difference is the treatment's; how it grows over the days separates
+      # a rounding seed from a systematic change. The run directories sit
+      # behind the output/ symlink, where Git (and so calkit) cannot declare
+      # an output, so each arm's scheduler log stands in: it is the AMIP
+      # stage's declared output, and it names the directory its run wrote.
+      kind: python-script
+      environment: nc
+      script_path: scripts/diff-amip-outputs.py
+      args:
+        - --baseline-log
+        - .calkit/scheduler/logs/amip-baseline.out
+        - --mod-log
+        - .calkit/scheduler/logs/amip-mod.out
+      inputs:
+        - .calkit/scheduler/logs/amip-baseline.out
+        - .calkit/scheduler/logs/amip-mod.out
+      outputs:
+        - path: results/amip-answer-diff.json
+          storage: git
+        - path: results/amip-answer-diff
+          storage: git
+    nvtx-phases:
+      # Device time per NVTX range for the current nsys pair, so a change
+      # can be placed in the step (the linear solve, the Jacobian, a
+      # callback) rather than only in a kernel name.
+      kind: python-script
+      environment: py
+      script_path: scripts/nvtx-phase-breakdown.py
+      inputs:
+        - results/nsys/baseline.sqlite
+        - results/nsys/mod.sqlite
+      outputs:
+        - path: results/nvtx-phases.json
+          storage: git
     summarize:
       # Live with the AMIP pair that supplies its SYPD; see the reasoning at
       # amip-baseline. Its steady-state fields still come from the frozen

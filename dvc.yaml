@@ -267,6 +267,37 @@ stages:
           persist: true
     desc: Automatically generated from the 'amip-mod' stage in calkit.yaml.
       Changes made here will be overwritten.
+  diff-amip-outputs:
+    cmd: calkit xenv -n nc --no-check -- python scripts/diff-amip-outputs.py
+      --baseline-log .calkit/scheduler/logs/amip-baseline.out --mod-log
+      .calkit/scheduler/logs/amip-mod.out
+    deps:
+      - scripts/diff-amip-outputs.py
+      - .calkit/scheduler/logs/amip-baseline.out
+      - .calkit/scheduler/logs/amip-mod.out
+      - .calkit/env-locks/nc
+    outs:
+      - results/amip-answer-diff.json:
+          cache: false
+          persist: false
+      - results/amip-answer-diff:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'diff-amip-outputs' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  nvtx-phases:
+    cmd: calkit xenv -n py --no-check -- python scripts/nvtx-phase-breakdown.py
+    deps:
+      - scripts/nvtx-phase-breakdown.py
+      - results/nsys/baseline.sqlite
+      - results/nsys/mod.sqlite
+      - .calkit/env-locks/py
+    outs:
+      - results/nvtx-phases.json:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'nvtx-phases' stage in calkit.yaml.
+      Changes made here will be overwritten.
   summarize:
     cmd: calkit xenv -n py --no-check -- python scripts/summarize.py
     deps:
