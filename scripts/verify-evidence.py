@@ -34,10 +34,13 @@ import yaml
 
 def at_ref(ref: str, path: str) -> str | None:
     """Return a file's contents at a git ref, or None if it is not there."""
-    out = subprocess.run(
-        ["git", "show", f"{ref}:{path}"], capture_output=True, text=True
-    )
-    return out.stdout if out.returncode == 0 else None
+    # Bytes, since figures are cited too; only text files are read for values.
+    out = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True)
+    if out.returncode != 0:
+        return None
+    # Text mode used to translate newlines, and the CSV reader relies on it.
+    text = out.stdout.decode(errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def dig(blob: str, path: str, key: str):
