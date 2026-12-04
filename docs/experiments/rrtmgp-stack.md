@@ -33,7 +33,9 @@ That is the marginal column below.
 
 ## Measurement: the solver call
 
-```sh calkit stage name=rrtmgp-stack-solver environment=clima outputs=[{path: results/experiments/rrtmgp-stack/solver, storage: git}] inputs=[scripts/setup-rrtmgp-stack-worktrees.sh, scripts/measure-rrtmgp-stack-solver.sh, scripts/measure-rrtmgp-solver.jl] scheduler={options: [--gpus=1, --time=150]}
+This ladder and the AMIP one below ran by hand under `srun` reservations on 2026-12-01, not as pipeline stages, so neither has a scheduler log or a lock entry; their filtered run logs are committed under `results/experiments/rrtmgp-stack/logs/`, and the commands were:
+
+```sh
 #!/usr/bin/env bash
 bash scripts/setup-rrtmgp-stack-worktrees.sh
 bash scripts/measure-rrtmgp-stack-solver.sh 3
@@ -48,7 +50,7 @@ The four checkouts are also asserted to have resolved identical dependency versi
 
 ## Measurement: the AMIP ladder
 
-```sh calkit stage name=rrtmgp-stack-amip environment=clima outputs=[{path: results/experiments/rrtmgp-stack/amip, storage: git}] inputs=[scripts/setup-rrtmgp-stack-worktrees.sh, scripts/measure-rrtmgp-stack-amip.sh, scripts/run-rrtmgp-stack-amip.sh] scheduler={options: [--gpus=1, --time=400]}
+```sh
 #!/usr/bin/env bash
 bash scripts/setup-rrtmgp-stack-worktrees.sh
 bash scripts/measure-rrtmgp-stack-amip.sh

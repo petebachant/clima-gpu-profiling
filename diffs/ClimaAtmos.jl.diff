@@ -1,8 +1,8 @@
 diff --git a/ClimaAtmos.jl/src/cache/microphysics_cache.jl b/ClimaAtmos.jl-mod/src/cache/microphysics_cache.jl
-index 4f58407..c37ff3b 100644
+index fb6c42b..955edbc 100644
 --- a/ClimaAtmos.jl/src/cache/microphysics_cache.jl
 +++ b/ClimaAtmos.jl-mod/src/cache/microphysics_cache.jl
-@@ -1298,6 +1298,7 @@ end
+@@ -1336,6 +1336,7 @@ end
  """
      set_environment_1m_tendency!(
          ᶜmp_tendency⁰, Y, p, tm, cmp, thp, dt, nsubs, nsubs_quad, mode_args,
@@ -10,7 +10,7 @@ index 4f58407..c37ff3b 100644
      )
  
  Write the 1M microphysics tendency of the `PrognosticEDMFX` environment, with the
-@@ -1309,9 +1310,30 @@ column loop. `mode_args` (`()` or a 1-tuple of a `BMT` mode) is appended to the
+@@ -1347,9 +1348,30 @@ column loop. `mode_args` (`()` or a 1-tuple of a `BMT` mode) is appended to the
  arguments of `microphysics_tendencies_1m`. The vertical velocity is that of the
  environment or, where `uses_env_autoconversion_velocity` holds,
  `env_autoconversion_velocity`, materialized in `ᶜtemp_scalar_7`.
@@ -41,7 +41,7 @@ index 4f58407..c37ff3b 100644
  )
      (; ᶜu⁰, ᶜT⁰, ᶜp, ᶜq_tot_nonneg⁰, ᶜq_liq⁰, ᶜq_ice⁰) = p.precomputed
      # The column loop calls Thermodynamics with `thp`; the microphysics
-@@ -1372,11 +1394,30 @@ function set_environment_1m_tendency!(
+@@ -1410,11 +1432,30 @@ function set_environment_1m_tendency!(
      else
          (; ᶜT′T′, ᶜq′q′, ᶜcorr_Tq, ᶜα, ᶜsgs_moments, ᶜprecip_frac) = p.precomputed
          opts = sgs_microphysics_options(p.params)
@@ -77,7 +77,7 @@ index 4f58407..c37ff3b 100644
          )
      end
      return nothing
-@@ -1776,6 +1817,7 @@ function set_environment_microphysics_tendency_cache!(
+@@ -1812,6 +1853,7 @@ function set_environment_microphysics_tendency_cache!(
      set_environment_1m_tendency!(
          p.precomputed.ᶜmp_tendency⁰, Y, p, tm, cmp, thp, dt,
          mp1m.n_substeps, mp1m.n_substeps_quad, (),

@@ -687,54 +687,6 @@ stages:
           persist: false
     desc: Automatically generated from the 'readme/values' stage in calkit.yaml.
       Changes made here will be overwritten.
-  rrtmgp-stack/rrtmgp-stack-solver:
-    cmd: calkit scheduler batch --name rrtmgp-stack/rrtmgp-stack-solver
-      --environment clima --dep scripts/setup-rrtmgp-stack-worktrees.sh --dep
-      scripts/measure-rrtmgp-stack-solver.sh --dep
-      scripts/measure-rrtmgp-solver.jl --dep .calkit/env-locks/clima --out
-      results/experiments/rrtmgp-stack/solver --option --gpus=1 --option
-      --time=150 --
-      .calkit/markdown/docs/experiments/rrtmgp-stack.md/rrtmgp-stack-solver.sh
-    deps:
-      - .calkit/markdown/docs/experiments/rrtmgp-stack.md/rrtmgp-stack-solver.sh
-      - scripts/setup-rrtmgp-stack-worktrees.sh
-      - scripts/measure-rrtmgp-stack-solver.sh
-      - scripts/measure-rrtmgp-solver.jl
-      - .calkit/env-locks/clima
-    outs:
-      - results/experiments/rrtmgp-stack/solver:
-          cache: false
-          persist: true
-      - .calkit/scheduler/logs/rrtmgp-stack/rrtmgp-stack-solver.out:
-          cache: false
-          persist: true
-    frozen: true
-    desc: Automatically generated from the 'rrtmgp-stack/rrtmgp-stack-solver'
-      stage in calkit.yaml. Changes made here will be overwritten.
-  rrtmgp-stack/rrtmgp-stack-amip:
-    cmd: calkit scheduler batch --name rrtmgp-stack/rrtmgp-stack-amip
-      --environment clima --dep scripts/setup-rrtmgp-stack-worktrees.sh --dep
-      scripts/measure-rrtmgp-stack-amip.sh --dep
-      scripts/run-rrtmgp-stack-amip.sh --dep .calkit/env-locks/clima --out
-      results/experiments/rrtmgp-stack/amip --option --gpus=1 --option
-      --time=400 --
-      .calkit/markdown/docs/experiments/rrtmgp-stack.md/rrtmgp-stack-amip.sh
-    deps:
-      - .calkit/markdown/docs/experiments/rrtmgp-stack.md/rrtmgp-stack-amip.sh
-      - scripts/setup-rrtmgp-stack-worktrees.sh
-      - scripts/measure-rrtmgp-stack-amip.sh
-      - scripts/run-rrtmgp-stack-amip.sh
-      - .calkit/env-locks/clima
-    outs:
-      - results/experiments/rrtmgp-stack/amip:
-          cache: false
-          persist: true
-      - .calkit/scheduler/logs/rrtmgp-stack/rrtmgp-stack-amip.out:
-          cache: false
-          persist: true
-    frozen: true
-    desc: Automatically generated from the 'rrtmgp-stack/rrtmgp-stack-amip'
-      stage in calkit.yaml. Changes made here will be overwritten.
   rrtmgp-stack/group-counts:
     cmd: calkit xenv -n py --no-check -- sh
       .calkit/markdown/docs/experiments/rrtmgp-stack.md/group-counts.sh
@@ -783,41 +735,6 @@ stages:
     frozen: true
     desc: Automatically generated from the 'rrtmgp-stack/values' stage in
       calkit.yaml. Changes made here will be overwritten.
-  order-and-cap/order-and-cap:
-    cmd: calkit scheduler batch --name order-and-cap/order-and-cap --environment
-      clima --dep scripts/measure-order-and-cap.jl --dep
-      scripts/run-julia-script.sh --dep ClimaAtmos.jl-mod/src --dep
-      ClimaCore.jl-mod/src --dep ClimaCore.jl-mod/ext --dep
-      ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml --dep
-      ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl --dep
-      ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
-      --dep ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml
-      --dep .calkit/env-locks/clima --out
-      results/experiments/order-and-cap/order-and-cap.toml --option --gpus=1
-      --option --time=120 --
-      .calkit/markdown/docs/experiments/order-and-cap.md/order-and-cap.sh
-    deps:
-      - .calkit/markdown/docs/experiments/order-and-cap.md/order-and-cap.sh
-      - scripts/measure-order-and-cap.jl
-      - scripts/run-julia-script.sh
-      - ClimaAtmos.jl-mod/src
-      - ClimaCore.jl-mod/src
-      - ClimaCore.jl-mod/ext
-      - ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml
-      - ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl
-      - ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
-      - ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml
-      - .calkit/env-locks/clima
-    outs:
-      - results/experiments/order-and-cap/order-and-cap.toml:
-          cache: false
-          persist: true
-      - .calkit/scheduler/logs/order-and-cap/order-and-cap.out:
-          cache: false
-          persist: true
-    frozen: true
-    desc: Automatically generated from the 'order-and-cap/order-and-cap' stage
-      in calkit.yaml. Changes made here will be overwritten.
   order-and-cap/values:
     cmd: calkit xenv -n py --no-check -- python
       .calkit/markdown/docs/experiments/order-and-cap.md/values.py

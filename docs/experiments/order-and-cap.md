@@ -9,7 +9,9 @@ On this stack the kernel compiles to 104 registers uncapped, which is already in
 
 ## Measurement
 
-```sh calkit stage name=order-and-cap environment=clima outputs=[{path: results/experiments/order-and-cap/order-and-cap.toml, storage: git}] inputs=[scripts/measure-order-and-cap.jl, scripts/run-julia-script.sh, ClimaAtmos.jl-mod/src, ClimaCore.jl-mod/src, ClimaCore.jl-mod/ext, ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml, ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl, ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml, ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml] scheduler={options: [--gpus=1, --time=120]}
+This ran by hand under an `srun` reservation, not as a pipeline stage, so it has no scheduler log or lock entry; its run log is committed as `results/experiments/order-and-cap/order-and-cap-run.txt`, and the command was:
+
+```sh
 #!/usr/bin/env bash
 bash scripts/run-julia-script.sh \
   --project=ClimaCoupler.jl-mod/experiments/AMIP \
