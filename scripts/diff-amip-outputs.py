@@ -181,13 +181,20 @@ def plot_maps(pairs, path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--baseline-log", required=True, help="the baseline AMIP stage's scheduler log")
-    ap.add_argument("--mod-log", required=True, help="the mod AMIP stage's scheduler log")
+    ap.add_argument("--baseline-log", help="the baseline AMIP stage's scheduler log")
+    ap.add_argument("--mod-log", help="the mod AMIP stage's scheduler log")
+    # For a pair whose logs a later run has overwritten.
+    ap.add_argument("--baseline-dir", help="a baseline run directory, instead of a log")
+    ap.add_argument("--mod-dir", help="a mod run directory, instead of a log")
     ap.add_argument("--out", default="results/amip-answer-diff.json")
     ap.add_argument("--fig-dir", default="results/amip-answer-diff")
     args = ap.parse_args()
 
-    base_dir, mod_dir = run_dir(args.baseline_log), run_dir(args.mod_log)
+    for log, d in ((args.baseline_log, args.baseline_dir), (args.mod_log, args.mod_dir)):
+        assert (log is None) != (d is None), "give each arm a log or a directory, not both"
+    base_dir = run_dir(args.baseline_log) if args.baseline_log else pathlib.Path(args.baseline_dir)
+    mod_dir = run_dir(args.mod_log) if args.mod_log else pathlib.Path(args.mod_dir)
+    assert base_dir.is_dir() and mod_dir.is_dir(), (base_dir, mod_dir)
     assert base_dir.resolve() != mod_dir.resolve(), "both logs name one directory"
     # One digest per arm over every variable's values, so passes can be
     # compared for answer changes without keeping the runs.

@@ -6,7 +6,7 @@ Finding and removing GPU bottlenecks in a CliMA AMIP simulation, with every numb
 
 <!-- calkit values path=results/docs/readme.json -->
 
-The hottest kernel is <!-- calkit value key=bottleneck.display -->`copyto_by_slices` at line 310<!-- /calkit value -->, at <!-- calkit value key=bottleneck.pct_of_device format="{:.2f}" -->17.33<!-- /calkit value -->% of device time in the treated arm and <!-- calkit value key=bottleneck.ratio_to_runner_up format="{:.2f}" -->1.82<!-- /calkit value -->x the runner-up, compiled at <!-- calkit value key=bottleneck.registers -->82<!-- /calkit value --> registers per thread.
+The hottest kernel is <!-- calkit value key=bottleneck.display -->`field_matrix_solve__NVTX`<!-- /calkit value -->, at <!-- calkit value key=bottleneck.pct_of_device format="{:.2f}" -->17.09<!-- /calkit value -->% of device time in the treated arm and <!-- calkit value key=bottleneck.ratio_to_runner_up format="{:.2f}" -->1.32<!-- /calkit value -->x the runner-up, compiled at <!-- calkit value key=bottleneck.registers -->80<!-- /calkit value --> registers per thread.
 
 This page carries no end-to-end SYPD figure *of its own*. The only locally measured one comes through `summarize`, which is downstream of the frozen `step-breakdown` pair, so putting it here would freeze the front page; the official number is the pipeline's, reported per pass.
 What it does carry is upstream's, which costs nothing to read.

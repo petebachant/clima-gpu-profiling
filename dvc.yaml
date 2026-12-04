@@ -766,6 +766,48 @@ stages:
     frozen: true
     desc: Automatically generated from the 'rrtmgp-stack/values' stage in
       calkit.yaml. Changes made here will be overwritten.
+  water-solve-fusion/null-pair:
+    cmd: calkit xenv -n nc --no-check -- sh
+      .calkit/markdown/docs/experiments/water-solve-fusion.md/null-pair.sh
+    deps:
+      - .calkit/markdown/docs/experiments/water-solve-fusion.md/null-pair.sh
+      - scripts/diff-amip-outputs.py
+      - .calkit/env-locks/nc
+    outs:
+      - results/experiments/water-solve-fusion/null-pair.json:
+          cache: false
+          persist: false
+      - results/experiments/water-solve-fusion/null-pair:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'water-solve-fusion/null-pair' stage
+      in calkit.yaml. Changes made here will be overwritten.
+  water-solve-fusion/values:
+    cmd: calkit xenv -n py --no-check -- python
+      .calkit/markdown/docs/experiments/water-solve-fusion.md/values.py
+    deps:
+      - .calkit/markdown/docs/experiments/water-solve-fusion.md/values.py
+      - results/summary.json
+      - results/nvtx-phases.json
+      - results/amip-answer-diff.json
+      - results/amip-answer-diff
+      - results/sypd-repeats.json
+      - results/null-census.json
+      - results/treatment.json
+      - results/experiments/water-solve-fusion/null-pair.json
+      - .calkit/env-locks/py
+    outs:
+      - results/docs/water-solve-fusion.json:
+          cache: false
+          persist: false
+      - results/experiments/water-solve-fusion/growth.png:
+          cache: false
+          persist: false
+      - results/experiments/water-solve-fusion/zonal-means.png:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'water-solve-fusion/values' stage in
+      calkit.yaml. Changes made here will be overwritten.
   order-and-cap/values:
     cmd: calkit xenv -n py --no-check -- python
       .calkit/markdown/docs/experiments/order-and-cap.md/values.py

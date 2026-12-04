@@ -8469,13 +8469,13 @@ Top 5 kernels in modified (by total time):
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>      6.13 s  [124728 invocations] copyto_by_slices__FILE_ClimaCore_jl_mod_src_Operators_broadcast_jl_L310
-      3.36 s  [ 720 invocations] set_environment_1m_tendency__FILE_ClimaAtmos_jl_mod_src_cache_microphysics_cache_jl_L1446
-      2.49 s  [34560 invocations] single_field_solve__FILE_ClimaCore_jl_mod_src_MatrixFields_single_field_solver_jl_L154
+<pre>      5.32 s  [ 840 invocations] field_matrix_solve__NVTX
+      4.03 s  [ 720 invocations] set_environment_1m_tendency__FILE_ClimaAtmos_jl_mod_src_cache_microphysics_cache_jl_L1413
       2.09 s  [1200 invocations] set_precipitation_velocities__FILE_ClimaAtmos_jl_mod_src_cache_microphysics_cache_jl_L351
-      1.22 s  [34560 invocations] _water_coupled_solve__FILE_ClimaAtmos_jl_mod_src_prognostic_equations_implicit_water_coupled_solve_jl_L67
+      1.18 s  [13368 invocations] copyto_by_slices__FILE_ClimaCore_jl_mod_src_Operators_broadcast_jl_L310
+   953.59 ms  [  64 invocations] _lw_group_optics_CUDA_(TwoStream&lt;CuDeviceArray&lt;Float32, (int)3, (int)1&gt;, SubArray&lt;Float32, (int)2, CuDeviceArray&lt;Float32, (int)3, (int)1&gt;, Tuple&lt;Slice&lt;OneTo&lt;Int64&gt;&gt;, Slice&lt;OneTo&lt;Int64&gt;&gt;, Int64&gt;, (bool)1&gt;&gt;, SourceLW2Str&lt;CuDeviceArray&lt;Float32, (int)1, (int)1&gt;, CuDeviceArray&lt;Float32, (int)3, (int)1&gt;, SubArray&lt;Float32, (int)2, CuDeviceArray&lt;Float32, (int)3, (int)1&gt;, Tuple&lt;Slice&lt;OneTo&lt;Int64&gt;&gt;, Slice&lt;OneTo&lt;Int64&gt;&gt;, Int64&gt;, (bool)1&gt;, RRTMGPParameters&lt;Float32&gt;&gt;, AtmosphericState&lt;CuDeviceArray&lt;Float32, (int)1, (int)1&gt;, CuDeviceArray&lt;Float32, (int)1, (int)1&gt;, CuDeviceArray&lt;Float32, (int)2, (int)1&gt;, CuDeviceArray&lt;Float32, (int)3, (int)1&gt;, VmrGM&lt;Float32, CuDeviceArray&lt;Float32, (int)1, (int)1&gt;, CuDeviceArray&lt;Float32, (int)2, (int)1&gt;&gt;, CloudState&lt;CuDeviceArray&lt;Float32, (int)2, (int)1&gt;, void, CuDeviceArray&lt;Float32, (int)2, (int)1&gt;, CuDeviceArray&lt;Float32, (int)1, (int)1&gt;, CuDeviceArray&lt;Bool, (int)2, (int)1&gt;, MaxRandomOverlap, CuDeviceArray&lt;UInt32, (int)1, (int)1&gt;&gt;, AerosolState&lt;CuDeviceArray&lt;Float32, (int)1, (int)1&gt;, CuDeviceArray&lt;Bool, (int)2, (int)1&gt;, CuDeviceArray&lt;Float32, (int)3, (int)1&gt;&gt;&gt;, TransposedStateCache&lt;CuDeviceArray&lt;Float32, (int)2, (int)1&gt;, CuDeviceArray&lt;Float32, (int)3, (int)1&gt;&gt;, LookUpLW&lt;Float32, CuDeviceArray&lt;Int64, (int)3, (int)1&gt;, CuDeviceArray&lt;Float32, (int)4, (int)1&gt;, BandData&lt;CuDeviceArray&lt;Int64, (int)1, (int)1&gt;, CuDeviceArray&lt;Int64, (int)2, (int)1&gt;, CuDeviceArray&lt;Float32, (int)2, (int)1&gt;&gt;, LookUpPlanck&lt;CuDeviceArray&lt;Float32, (int)1, (int)1&gt;, CuDeviceArray&lt;Float32, (int)2, (int)1&gt;, CuDeviceArray&lt;Float32, (int)4, (int)1&gt;&gt;, ReferencePoints&lt;CuDeviceArray&lt;Float32, (int)1, (int)1&gt;, CuDeviceArray&lt;Float32, (int)3, (int)1&gt;&gt;, LookUpMinor&lt;CuDeviceArray&lt;Int64, (int)1, (int)1&gt;, CuDeviceArray&lt;Int64, (int)2, (int)1&gt;, CuDeviceArray&lt;Float32, (int)3, (int)1&gt;&gt;&gt;, LookUpAerosolMerra&lt;CuDeviceArray&lt;Int64, (int)1, (int)1&gt;, CuDeviceArray&lt;Float32, (int)1, (int)1&gt;, CuDeviceArray&lt;Float32, (int)2, (int)1&gt;, CuDeviceArray&lt;Float32, (int)3, (int)1&gt;, CuDeviceArray&lt;Float32, (int)4, (int)1&gt;, CuDeviceArray&lt;Float32, (int)2, (int)1&gt;&gt;, Int64, Int64, Int64, Int64)
 Selected baseline kernel: copyto_by_slices__FILE_ClimaCore_jl_src_Operators_broadcast_jl_L310 (total=6.13 s)
-Selected modified kernel: copyto_by_slices__FILE_ClimaCore_jl_mod_src_Operators_broadcast_jl_L310 (total=6.13 s, score=0.971)
+Selected modified kernel: copyto_by_slices__FILE_ClimaCore_jl_mod_src_Operators_broadcast_jl_L310 (total=1.18 s, score=0.971)
 </pre>
 </div>
 </div>
@@ -8552,43 +8552,43 @@ KERNEL: copyto_by_slices__FILE_ClimaCore_jl_src_Operators_broadcast_jl_L310
 <th>0</th>
 <td>Invocations</td>
 <td>124,728</td>
-<td>124,728</td>
-<td>0.00%</td>
+<td>13,368</td>
+<td>-89.28%</td>
 </tr>
 <tr>
 <th>1</th>
 <td>Total Duration</td>
 <td>6.13 s</td>
-<td>6.13 s</td>
-<td>+0.02%</td>
+<td>1.18 s</td>
+<td>-80.81%</td>
 </tr>
 <tr>
 <th>2</th>
 <td>Mean Duration</td>
 <td>49.16 µs</td>
-<td>49.17 µs</td>
-<td>+0.02%</td>
+<td>88.03 µs</td>
+<td>+79.06%</td>
 </tr>
 <tr>
 <th>3</th>
 <td>Median Duration</td>
 <td>33.31 µs</td>
-<td>33.31 µs</td>
-<td>0.00%</td>
+<td>16.06 µs</td>
+<td>-51.78%</td>
 </tr>
 <tr>
 <th>4</th>
 <td>Min Duration</td>
 <td>3.46 µs</td>
-<td>3.52 µs</td>
-<td>+1.85%</td>
+<td>3.46 µs</td>
+<td>0.00%</td>
 </tr>
 <tr>
 <th>5</th>
 <td>Max Duration</td>
 <td>3.03 ms</td>
 <td>3.02 ms</td>
-<td>-0.21%</td>
+<td>-0.22%</td>
 </tr>
 <tr>
 <th>6</th>
@@ -8691,7 +8691,7 @@ KERNEL: copyto_by_slices__FILE_ClimaCore_jl_src_Operators_broadcast_jl_L310
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>
 ============================================================================================================================================
-⚠️  Modified version is 0.02% SLOWER (mean duration)
+⚠️  Modified version is 79.06% SLOWER (mean duration)
 ============================================================================================================================================
 </pre>
 </div>
@@ -9047,8 +9047,8 @@ KERNEL: copyto_by_slices__FILE_ClimaCore_jl_src_Operators_broadcast_jl_L310
 <pre>
 Total Profiling Duration:
   Baseline: 37.28 s
-  Modified: 36.30 s
-  ✅ Modified run is 2.62% SHORTER overall
+  Modified: 31.57 s
+  ✅ Modified run is 15.31% SHORTER overall
 </pre>
 </div>
 </div>
@@ -9058,13 +9058,13 @@ Total Profiling Duration:
 <pre>
 Total GPU Kernel Time:
   Baseline: 36.06 s
-  Modified: 35.39 s
-  Change: -1.87%
+  Modified: 31.11 s
+  Change: -13.73%
 
 CPU/Sync Overhead (Total Duration - GPU Time):
   Baseline: 1.21 s
-  Modified: 909.20 ms
-  ✅ Modified has 25.01% LESS overhead
+  Modified: 457.69 ms
+  ✅ Modified has 62.25% LESS overhead
 </pre>
 </div>
 </div>
@@ -9074,33 +9074,19 @@ CPU/Sync Overhead (Total Duration - GPU Time):
 <pre>
 Kernel Count Comparison:
   Baseline: 369 unique kernels
-  Modified: 369 unique kernels
+  Modified: 359 unique kernels
 
-⚠️  11 NEW kernels in modified:
-    + _copy_level1_condensate__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2258
-    + accumulate_stage_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2396
-    + accumulate_stage_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2398
-    + accumulate_stage_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2400
-    + accumulate_stage_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2402
-    + seed_precip_stage_accumulator__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2244
-    + set_environment_1m_tendency__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L1395
-    + set_environment_1m_tendency__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L1446
-    + set_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2447
-    + set_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2457
-    ... and 1 more
-
-✅ 11 kernels REMOVED in modified:
-    - _copy_level1_condensate__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2216
-    - accumulate_stage_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2354
-    - accumulate_stage_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2356
-    - accumulate_stage_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2358
-    - accumulate_stage_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2360
-    - seed_precip_stage_accumulator__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2202
-    - set_environment_1m_tendency__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L1373
-    - set_environment_1m_tendency__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L1413
-    - set_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2405
-    - set_precipitation_surface_fluxes__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L2415
-    ... and 1 more
+✅ 10 kernels REMOVED in modified:
+    - _FILE_ClimaCore_jl_src_MatrixFields_field_name_dict_jl_L1136
+    - _water_coupled_solve__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_water_coupled_solve_jl_L108
+    - _water_coupled_solve__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_water_coupled_solve_jl_L123
+    - _water_coupled_solve__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_water_coupled_solve_jl_L132
+    - _water_coupled_solve__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_water_coupled_solve_jl_L66
+    - _water_coupled_solve__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_water_coupled_solve_jl_L67
+    - _water_coupled_solve__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_water_coupled_solve_jl_L87
+    - single_field_solve__FILE_ClimaCore_jl_src_MatrixFields_single_field_solver_jl_L144
+    - single_field_solve__FILE_ClimaCore_jl_src_MatrixFields_single_field_solver_jl_L154
+    - solve_columns_in_loops__FILE_ClimaCore_jl_src_MatrixFields_field_matrix_solver_jl_L811
 </pre>
 </div>
 </div>
@@ -9109,7 +9095,9 @@ Kernel Count Comparison:
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>
 Kernel Invocation Changes (for common kernels):
-  ✓ All common kernels have identical invocation counts
+
+Top 10 kernels with changed invocation counts:
+  ++133.3%:    360 →    840 : field_matrix_solve__NVTX
 </pre>
 </div>
 </div>
@@ -9121,30 +9109,30 @@ Kernel Family Analysis (by name pattern):
 
   Pattern: 'set_prognostic_edmf_precomputed_quantities'
     Invocations:    480 →    480 (+0.0%)
-    Total time:    19.44 ms →   19.45 ms (+0.1%)
+    Total time:    19.44 ms →   19.46 ms (+0.1%)
 
   Pattern: 'microphysics'
-    Invocations:  56208 →  56208 (+0.0%)
-    Total time:      9.28 s →     8.61 s (-7.2%)
+    Invocations:  56208 →  45648 (-18.8%)
+    Total time:      9.28 s →     9.16 s (-1.2%)
 
   Pattern: 'precipitation'
     Invocations:   6600 →   6600 (+0.0%)
-    Total time:      2.15 s →     2.15 s (+0.0%)
+    Total time:      2.15 s →     2.15 s (-0.0%)
 
   Pattern: 'tendency'
     Invocations:  19064 →  19064 (+0.0%)
-    Total time:      9.46 s →     8.80 s (-7.0%)
+    Total time:      9.46 s →     9.46 s (+0.0%)
 
   Pattern: 'implicit'
-    Invocations: 127200 → 127200 (+0.0%)
-    Total time:      7.27 s →     7.27 s (+0.0%)
+    Invocations: 127200 →  40800 (-67.9%)
+    Total time:      7.27 s →     5.27 s (-27.4%)
 </pre>
 </div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=7ca3efee">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=afb19648">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -9156,7 +9144,7 @@ microphysics kernel, while every other kernel is unchanged. Exported to
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=161c206a">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=dffd9881">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -9315,13 +9303,7 @@ microphysics kernel, while every other kernel is unchanged. Exported to
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>paired 358 exactly, 5 by rank; 6 baseline-only and 6 mod-only rows left unpaired
-paired by rank:
-  set_environment_1m_tendency__FILE_ClimaAtmos_jl_src_cache_microphysics rank 0
-  set_updraft_microphysics_tendency_cache__FILE_ClimaAtmos_jl_src_cache_ rank 0
-  set_environment_1m_tendency__FILE_ClimaAtmos_jl_src_cache_microphysics rank 1
-  seed_precip_stage_accumulator__FILE_ClimaAtmos_jl_src_cache_microphysi rank 0
-  _copy_level1_condensate__FILE_ClimaAtmos_jl_src_cache_microphysics_cac rank 0
+<pre>paired 359 exactly, 0 by rank; 10 baseline-only and 0 mod-only rows left unpaired
 Wrote 20 rows to ../results/top-kernels.csv
 </pre>
 </div>
@@ -9360,160 +9342,160 @@ Wrote 20 rows to ../results/top-kernels.csv
 <td>copyto_by_slices__FILE_ClimaCore_jl_src_Operat...</td>
 <td>exact</td>
 <td>6131.589</td>
-<td>6132.627</td>
-<td>0.017</td>
+<td>1176.725</td>
+<td>-80.809</td>
 </tr>
 <tr>
-<th>358</th>
-<td>set_environment_1m_tendency__FILE_ClimaAtmos_j...</td>
-<td>rank</td>
-<td>4030.868</td>
-<td>3364.133</td>
-<td>-16.541</td>
+<th>114</th>
+<td>field_matrix_solve__NVTX</td>
+<td>exact</td>
+<td>16.758</td>
+<td>5318.901</td>
+<td>31638.772</td>
 </tr>
 <tr>
 <th>1</th>
-<td>single_field_solve__FILE_ClimaCore_jl_src_Matr...</td>
+<td>set_environment_1m_tendency__FILE_ClimaAtmos_j...</td>
 <td>exact</td>
+<td>4030.868</td>
+<td>4034.304</td>
+<td>0.085</td>
+</tr>
+<tr>
+<th>359</th>
+<td>single_field_solve__FILE_ClimaCore_jl_src_Matr...</td>
+<td>baseline only</td>
 <td>2486.499</td>
-<td>2486.600</td>
-<td>0.004</td>
+<td>NaN</td>
+<td>NaN</td>
 </tr>
 <tr>
 <th>2</th>
 <td>set_precipitation_velocities__FILE_ClimaAtmos_...</td>
 <td>exact</td>
 <td>2086.841</td>
-<td>2087.514</td>
-<td>0.032</td>
+<td>2086.112</td>
+<td>-0.035</td>
+</tr>
+<tr>
+<th>360</th>
+<td>_water_coupled_solve__FILE_ClimaAtmos_jl_src_p...</td>
+<td>baseline only</td>
+<td>1218.430</td>
+<td>NaN</td>
+<td>NaN</td>
 </tr>
 <tr>
 <th>3</th>
-<td>_water_coupled_solve__FILE_ClimaAtmos_jl_src_p...</td>
-<td>exact</td>
-<td>1218.430</td>
-<td>1218.162</td>
-<td>-0.022</td>
-</tr>
-<tr>
-<th>4</th>
 <td>_lw_group_optics_CUDA_(TwoStream&lt;CuDeviceArray...</td>
 <td>exact</td>
 <td>956.313</td>
-<td>955.939</td>
-<td>-0.039</td>
+<td>953.592</td>
+<td>-0.285</td>
 </tr>
 <tr>
-<th>5</th>
+<th>4</th>
 <td>edmfx_sgs_diffusive_flux_tendency__FILE_ClimaA...</td>
 <td>exact</td>
 <td>762.786</td>
-<td>762.825</td>
-<td>0.005</td>
+<td>762.958</td>
+<td>0.023</td>
 </tr>
 <tr>
-<th>6</th>
+<th>5</th>
 <td>sedimentation_rate_pair__FILE_ClimaAtmos_jl_sr...</td>
 <td>exact</td>
 <td>719.490</td>
-<td>720.218</td>
-<td>0.101</td>
+<td>722.643</td>
+<td>0.438</td>
 </tr>
 <tr>
-<th>7</th>
+<th>6</th>
 <td>edmfx_sgs_vertical_advection_tendency__FILE_Cl...</td>
 <td>exact</td>
 <td>633.687</td>
-<td>635.567</td>
-<td>0.297</td>
+<td>634.900</td>
+<td>0.191</td>
 </tr>
 <tr>
-<th>8</th>
+<th>7</th>
 <td>update_sgs_advection_jacobian__FILE_ClimaAtmos...</td>
 <td>exact</td>
 <td>585.974</td>
-<td>587.478</td>
-<td>0.257</td>
+<td>587.112</td>
+<td>0.194</td>
 </tr>
 <tr>
-<th>9</th>
+<th>8</th>
 <td>fill_column_max__FILE_ClimaAtmos_jl_src_cache_...</td>
 <td>exact</td>
 <td>574.384</td>
-<td>575.161</td>
-<td>0.135</td>
+<td>575.140</td>
+<td>0.132</td>
 </tr>
 <tr>
-<th>10</th>
+<th>361</th>
 <td>solve_columns_in_loops__FILE_ClimaCore_jl_src_...</td>
-<td>exact</td>
+<td>baseline only</td>
 <td>570.301</td>
-<td>570.343</td>
-<td>0.007</td>
+<td>NaN</td>
+<td>NaN</td>
 </tr>
 <tr>
-<th>11</th>
+<th>9</th>
 <td>update_sgs_massflux_jacobian__FILE_ClimaAtmos_...</td>
 <td>exact</td>
 <td>535.491</td>
-<td>534.884</td>
-<td>-0.113</td>
+<td>535.263</td>
+<td>-0.043</td>
 </tr>
 <tr>
-<th>12</th>
+<th>10</th>
 <td>set_prognostic_edmf_nonequilibrium_quantities_...</td>
 <td>exact</td>
 <td>476.231</td>
-<td>476.563</td>
-<td>0.070</td>
+<td>476.782</td>
+<td>0.116</td>
 </tr>
 <tr>
-<th>13</th>
+<th>11</th>
 <td>update_sgs_u__and__a_jacobian__FILE_ClimaAtmos...</td>
 <td>exact</td>
 <td>472.002</td>
-<td>474.393</td>
-<td>0.507</td>
+<td>472.388</td>
+<td>0.082</td>
 </tr>
 <tr>
-<th>14</th>
+<th>12</th>
 <td>_set_covariance_cache_loop__FILE_ClimaAtmos_jl...</td>
 <td>exact</td>
 <td>458.327</td>
-<td>458.334</td>
-<td>0.002</td>
+<td>458.152</td>
+<td>-0.038</td>
 </tr>
 <tr>
-<th>15</th>
+<th>13</th>
 <td>_sw_group_optics_CUDA_(TwoStream&lt;CuDeviceArray...</td>
 <td>exact</td>
 <td>442.084</td>
-<td>440.862</td>
-<td>-0.277</td>
+<td>440.823</td>
+<td>-0.285</td>
 </tr>
 <tr>
-<th>16</th>
+<th>14</th>
 <td>horizontal_advection_tendency__NVTX</td>
 <td>exact</td>
 <td>389.005</td>
-<td>388.051</td>
-<td>-0.245</td>
+<td>389.454</td>
+<td>0.116</td>
 </tr>
 <tr>
-<th>359</th>
+<th>15</th>
 <td>set_updraft_microphysics_tendency_cache__FILE_...</td>
-<td>rank</td>
-<td>357.818</td>
-<td>357.784</td>
-<td>-0.009</td>
-</tr>
-<tr>
-<th>17</th>
-<td>update_sgs_massflux_jacobian__FILE_ClimaAtmos_...</td>
 <td>exact</td>
-<td>353.895</td>
-<td>354.353</td>
-<td>0.130</td>
+<td>357.818</td>
+<td>357.538</td>
+<td>-0.078</td>
 </tr>
 </tbody>
 </table>
