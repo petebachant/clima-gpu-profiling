@@ -837,6 +837,316 @@ stages:
     frozen: true
     desc: Automatically generated from the 'pr4985/values' stage in calkit.yaml.
       Changes made here will be overwritten.
+  lie-split/variants:
+    cmd: calkit xenv -n py --no-check -- python
+      .calkit/markdown/docs/experiments/lie-split.md/variants.py
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/variants.py
+      - scripts/make-amip-variants.py
+      - ClimaCoupler.jl/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
+      - ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
+      - .calkit/env-locks/py
+    outs:
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_perturbed.yml:
+          cache: false
+          persist: false
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt30.yml:
+          cache: false
+          persist: false
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt180.yml:
+          cache: false
+          persist: false
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nancheck.yml:
+          cache: false
+          persist: false
+      - results/experiments/lie-split/config/roundoff-perturbation.toml:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'lie-split/variants' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  lie-split/era5:
+    cmd: calkit xenv -n era5 --no-check -- python
+      .calkit/markdown/docs/experiments/lie-split.md/era5.py
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/era5.py
+      - scripts/fetch-era5-verification.py
+      - .calkit/env-locks/era5
+    outs:
+      - data/era5/era5-wb2-1p5deg-20100101-20100105.nc
+    desc: Automatically generated from the 'lie-split/era5' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  lie-split/baseline-perturbed:
+    cmd: calkit scheduler batch --name lie-split/baseline-perturbed
+      --environment clima --dep scripts/run-julia-script.sh --dep
+      results/experiments/lie-split/config/amip_progedmf_1m_land_he16_perturbed.yml
+      --dep results/experiments/lie-split/config/roundoff-perturbation.toml
+      --dep RRTMGP.jl/src --dep RRTMGP.jl/ext --dep
+      ClimaCoupler.jl/experiments/AMIP/run_simulation.jl --dep
+      ClimaCoupler.jl/src --dep
+      ClimaCoupler.jl/config/atmos_configs/climaatmos_progedmf_1m.yml --dep
+      ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml --dep
+      ClimaCoupler.jl/experiments/AMIP/code_loading.jl --dep ClimaCore.jl/ext
+      --dep ClimaCore.jl/src --dep ClimaCore.jl/lib --dep ClimaAtmos.jl/src
+      --dep ClimaAtmos.jl/toml --dep .calkit/env-locks/clima --option --gpus=1
+      --option --time=120 --
+      .calkit/markdown/docs/experiments/lie-split.md/baseline-perturbed.sh
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/baseline-perturbed.sh
+      - scripts/run-julia-script.sh
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_perturbed.yml
+      - results/experiments/lie-split/config/roundoff-perturbation.toml
+      - RRTMGP.jl/src
+      - RRTMGP.jl/ext
+      - ClimaCoupler.jl/experiments/AMIP/run_simulation.jl
+      - ClimaCoupler.jl/src
+      - ClimaCoupler.jl/config/atmos_configs/climaatmos_progedmf_1m.yml
+      - ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl/experiments/AMIP/code_loading.jl
+      - ClimaCore.jl/ext
+      - ClimaCore.jl/src
+      - ClimaCore.jl/lib
+      - ClimaAtmos.jl/src
+      - ClimaAtmos.jl/toml
+      - .calkit/env-locks/clima
+    outs:
+      - .calkit/scheduler/logs/lie-split/baseline-perturbed.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'lie-split/baseline-perturbed' stage
+      in calkit.yaml. Changes made here will be overwritten.
+  lie-split/baseline-dt30:
+    cmd: calkit scheduler batch --name lie-split/baseline-dt30 --environment
+      clima --dep scripts/run-julia-script.sh --dep
+      results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt30.yml
+      --dep RRTMGP.jl/src --dep RRTMGP.jl/ext --dep
+      ClimaCoupler.jl/experiments/AMIP/run_simulation.jl --dep
+      ClimaCoupler.jl/src --dep
+      ClimaCoupler.jl/config/atmos_configs/climaatmos_progedmf_1m.yml --dep
+      ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml --dep
+      ClimaCoupler.jl/experiments/AMIP/code_loading.jl --dep ClimaCore.jl/ext
+      --dep ClimaCore.jl/src --dep ClimaCore.jl/lib --dep ClimaAtmos.jl/src
+      --dep ClimaAtmos.jl/toml --dep .calkit/env-locks/clima --option --gpus=1
+      --option --time=240 --
+      .calkit/markdown/docs/experiments/lie-split.md/baseline-dt30.sh
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/baseline-dt30.sh
+      - scripts/run-julia-script.sh
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt30.yml
+      - RRTMGP.jl/src
+      - RRTMGP.jl/ext
+      - ClimaCoupler.jl/experiments/AMIP/run_simulation.jl
+      - ClimaCoupler.jl/src
+      - ClimaCoupler.jl/config/atmos_configs/climaatmos_progedmf_1m.yml
+      - ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl/experiments/AMIP/code_loading.jl
+      - ClimaCore.jl/ext
+      - ClimaCore.jl/src
+      - ClimaCore.jl/lib
+      - ClimaAtmos.jl/src
+      - ClimaAtmos.jl/toml
+      - .calkit/env-locks/clima
+    outs:
+      - .calkit/scheduler/logs/lie-split/baseline-dt30.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'lie-split/baseline-dt30' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  lie-split/mod-dt30:
+    cmd: calkit scheduler batch --name lie-split/mod-dt30 --environment clima
+      --dep scripts/run-julia-script.sh --dep
+      results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt30.yml
+      --dep RRTMGP.jl-mod/src --dep RRTMGP.jl-mod/ext --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl --dep
+      ClimaCoupler.jl-mod/src --dep
+      ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl --dep
+      ClimaCore.jl-mod/ext --dep ClimaCore.jl-mod/src --dep ClimaCore.jl-mod/lib
+      --dep ClimaAtmos.jl-mod/src --dep ClimaAtmos.jl-mod/toml --dep
+      .calkit/env-locks/clima --option --gpus=1 --option --time=240 --
+      .calkit/markdown/docs/experiments/lie-split.md/mod-dt30.sh
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/mod-dt30.sh
+      - scripts/run-julia-script.sh
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt30.yml
+      - RRTMGP.jl-mod/src
+      - RRTMGP.jl-mod/ext
+      - ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl
+      - ClimaCoupler.jl-mod/src
+      - ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml
+      - ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl
+      - ClimaCore.jl-mod/ext
+      - ClimaCore.jl-mod/src
+      - ClimaCore.jl-mod/lib
+      - ClimaAtmos.jl-mod/src
+      - ClimaAtmos.jl-mod/toml
+      - .calkit/env-locks/clima
+    outs:
+      - .calkit/scheduler/logs/lie-split/mod-dt30.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'lie-split/mod-dt30' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  lie-split/baseline-dt180:
+    cmd: calkit scheduler batch --name lie-split/baseline-dt180 --environment
+      clima --dep scripts/run-julia-script.sh --dep
+      results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt180.yml
+      --dep RRTMGP.jl/src --dep RRTMGP.jl/ext --dep
+      ClimaCoupler.jl/experiments/AMIP/run_simulation.jl --dep
+      ClimaCoupler.jl/src --dep
+      ClimaCoupler.jl/config/atmos_configs/climaatmos_progedmf_1m.yml --dep
+      ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml --dep
+      ClimaCoupler.jl/experiments/AMIP/code_loading.jl --dep ClimaCore.jl/ext
+      --dep ClimaCore.jl/src --dep ClimaCore.jl/lib --dep ClimaAtmos.jl/src
+      --dep ClimaAtmos.jl/toml --dep .calkit/env-locks/clima --option --gpus=1
+      --option --time=120 --
+      .calkit/markdown/docs/experiments/lie-split.md/baseline-dt180.sh
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/baseline-dt180.sh
+      - scripts/run-julia-script.sh
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt180.yml
+      - RRTMGP.jl/src
+      - RRTMGP.jl/ext
+      - ClimaCoupler.jl/experiments/AMIP/run_simulation.jl
+      - ClimaCoupler.jl/src
+      - ClimaCoupler.jl/config/atmos_configs/climaatmos_progedmf_1m.yml
+      - ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl/experiments/AMIP/code_loading.jl
+      - ClimaCore.jl/ext
+      - ClimaCore.jl/src
+      - ClimaCore.jl/lib
+      - ClimaAtmos.jl/src
+      - ClimaAtmos.jl/toml
+      - .calkit/env-locks/clima
+    outs:
+      - .calkit/scheduler/logs/lie-split/baseline-dt180.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'lie-split/baseline-dt180' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  lie-split/mod-dt180:
+    cmd: calkit scheduler batch --name lie-split/mod-dt180 --environment clima
+      --dep scripts/run-julia-script.sh --dep
+      results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt180.yml
+      --dep RRTMGP.jl-mod/src --dep RRTMGP.jl-mod/ext --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl --dep
+      ClimaCoupler.jl-mod/src --dep
+      ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl --dep
+      ClimaCore.jl-mod/ext --dep ClimaCore.jl-mod/src --dep ClimaCore.jl-mod/lib
+      --dep ClimaAtmos.jl-mod/src --dep ClimaAtmos.jl-mod/toml --dep
+      .calkit/env-locks/clima --option --gpus=1 --option --time=120 --
+      .calkit/markdown/docs/experiments/lie-split.md/mod-dt180.sh
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/mod-dt180.sh
+      - scripts/run-julia-script.sh
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt180.yml
+      - RRTMGP.jl-mod/src
+      - RRTMGP.jl-mod/ext
+      - ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl
+      - ClimaCoupler.jl-mod/src
+      - ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml
+      - ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl
+      - ClimaCore.jl-mod/ext
+      - ClimaCore.jl-mod/src
+      - ClimaCore.jl-mod/lib
+      - ClimaAtmos.jl-mod/src
+      - ClimaAtmos.jl-mod/toml
+      - .calkit/env-locks/clima
+    outs:
+      - .calkit/scheduler/logs/lie-split/mod-dt180.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'lie-split/mod-dt180' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  lie-split/mod-nancheck:
+    cmd: calkit scheduler batch --name lie-split/mod-nancheck --environment
+      clima --dep scripts/run-julia-script.sh --dep
+      results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nancheck.yml
+      --dep RRTMGP.jl-mod/src --dep RRTMGP.jl-mod/ext --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl --dep
+      ClimaCoupler.jl-mod/src --dep
+      ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl --dep
+      ClimaCore.jl-mod/ext --dep ClimaCore.jl-mod/src --dep ClimaCore.jl-mod/lib
+      --dep ClimaAtmos.jl-mod/src --dep ClimaAtmos.jl-mod/toml --dep
+      .calkit/env-locks/clima --option --gpus=1 --option --time=120 --
+      .calkit/markdown/docs/experiments/lie-split.md/mod-nancheck.sh
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/mod-nancheck.sh
+      - scripts/run-julia-script.sh
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nancheck.yml
+      - RRTMGP.jl-mod/src
+      - RRTMGP.jl-mod/ext
+      - ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl
+      - ClimaCoupler.jl-mod/src
+      - ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml
+      - ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl
+      - ClimaCore.jl-mod/ext
+      - ClimaCore.jl-mod/src
+      - ClimaCore.jl-mod/lib
+      - ClimaAtmos.jl-mod/src
+      - ClimaAtmos.jl-mod/toml
+      - .calkit/env-locks/clima
+    outs:
+      - .calkit/scheduler/logs/lie-split/mod-nancheck.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'lie-split/mod-nancheck' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  lie-split/verify:
+    cmd: calkit xenv -n era5 --no-check -- python
+      .calkit/markdown/docs/experiments/lie-split.md/verify.py
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/verify.py
+      - scripts/verify-amip-runs.py
+      - data/era5/era5-wb2-1p5deg-20100101-20100105.nc
+      - .calkit/scheduler/logs/amip-baseline.out
+      - .calkit/scheduler/logs/amip-mod.out
+      - .calkit/scheduler/logs/lie-split/baseline-perturbed.out
+      - .calkit/scheduler/logs/lie-split/baseline-dt30.out
+      - .calkit/scheduler/logs/lie-split/mod-dt30.out
+      - .calkit/scheduler/logs/lie-split/baseline-dt180.out
+      - .calkit/scheduler/logs/lie-split/mod-dt180.out
+      - .calkit/env-locks/era5
+    outs:
+      - results/experiments/lie-split/verification.json:
+          cache: false
+          persist: false
+      - results/experiments/lie-split/era5-rmse.png:
+          cache: false
+          persist: false
+      - results/experiments/lie-split/pair-distances.png:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'lie-split/verify' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  lie-split/values:
+    cmd: calkit xenv -n py --no-check -- python
+      .calkit/markdown/docs/experiments/lie-split.md/values.py
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/values.py
+      - results/summary.json
+      - results/nvtx-phases.json
+      - results/amip-answer-diff.json
+      - results/sypd-repeats.json
+      - results/null-census.json
+      - results/treatment.json
+      - results/docs/pr4985.json
+      - diffs/ClimaAtmos.jl.diff
+      - results/experiments/lie-split/verification.json
+      - .calkit/env-locks/py
+    outs:
+      - results/docs/lie-split.json:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'lie-split/values' stage in
+      calkit.yaml. Changes made here will be overwritten.
   order-and-cap/values:
     cmd: calkit xenv -n py --no-check -- python
       .calkit/markdown/docs/experiments/order-and-cap.md/values.py
