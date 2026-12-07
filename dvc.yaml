@@ -862,6 +862,9 @@ stages:
       - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanstep.yml:
           cache: false
           persist: false
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanlocate.yml:
+          cache: false
+          persist: false
       - results/experiments/lie-split/config/roundoff-perturbation.toml:
           cache: false
           persist: false
@@ -1138,6 +1141,43 @@ stages:
           cache: false
           persist: true
     desc: Automatically generated from the 'lie-split/mod-nanstep' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  lie-split/mod-nanlocate:
+    cmd: calkit scheduler batch --name lie-split/mod-nanlocate --environment
+      clima --dep scripts/run-julia-script.sh --dep
+      results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanlocate.yml
+      --dep RRTMGP.jl-mod/src --dep RRTMGP.jl-mod/ext --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl --dep
+      ClimaCoupler.jl-mod/src --dep
+      ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl --dep
+      ClimaCore.jl-mod/ext --dep ClimaCore.jl-mod/src --dep ClimaCore.jl-mod/lib
+      --dep ClimaAtmos.jl-mod/src --dep ClimaAtmos.jl-mod/toml --dep
+      .calkit/env-locks/clima --option --gpus=1 --option --time=120 --
+      .calkit/markdown/docs/experiments/lie-split.md/mod-nanlocate.sh
+    deps:
+      - .calkit/markdown/docs/experiments/lie-split.md/mod-nanlocate.sh
+      - scripts/run-julia-script.sh
+      - results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanlocate.yml
+      - RRTMGP.jl-mod/src
+      - RRTMGP.jl-mod/ext
+      - ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl
+      - ClimaCoupler.jl-mod/src
+      - ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml
+      - ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl
+      - ClimaCore.jl-mod/ext
+      - ClimaCore.jl-mod/src
+      - ClimaCore.jl-mod/lib
+      - ClimaAtmos.jl-mod/src
+      - ClimaAtmos.jl-mod/toml
+      - .calkit/env-locks/clima
+    outs:
+      - .calkit/scheduler/logs/lie-split/mod-nanlocate.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'lie-split/mod-nanlocate' stage in
       calkit.yaml. Changes made here will be overwritten.
   lie-split/verify:
     cmd: calkit xenv -n era5 --no-check -- python
