@@ -1641,6 +1641,60 @@
         "RRTMGP.jl-mod": "059835637c55255af32bb9d148a81a36b89fd5e4"
       },
       "same_gpu": true
+    },
+    {
+      "run_id": "a53fb8e84b2a",
+      "order": "baseline_first",
+      "order_source": "log mtimes",
+      "ran_second": "mod",
+      "gpus_by_arm": {
+        "baseline": [
+          0
+        ],
+        "mod": [
+          0
+        ]
+      },
+      "baseline": {
+        "gpus": [
+          0
+        ],
+        "sypd": 0.9901562340608373,
+        "wall_s": 954.9444,
+        "step_s": 0.33180833,
+        "n_steps_timed": 2878,
+        "dt_cpl_s": 120.0
+      },
+      "mod": {
+        "gpus": [
+          0
+        ],
+        "sypd": 1.261803012474369,
+        "wall_s": 749.35956,
+        "step_s": 0.2603751,
+        "n_steps_timed": 2878,
+        "dt_cpl_s": 120.0
+      },
+      "speedup_pct": 21.528,
+      "step_change_pct": -21.528,
+      "treatment": [
+        "ClimaAtmos.jl-mod",
+        "ClimaCoupler.jl-mod"
+      ],
+      "diff_digest": "17f3c0cfc9bd3c88",
+      "reproducible": true,
+      "dirty_trees": [],
+      "stack": {
+        "ClimaAtmos.jl": "8dee204fb9a38519f355af2062e5efb283c9bd60",
+        "ClimaAtmos.jl-mod": "3b54ac50ae3d2519dbf3b1c025e0465b2fd5387d",
+        "ClimaCore.jl": "4b8c73b66905aca2db76ecb0858729d7605fa782",
+        "ClimaCore.jl-mod": "4b8c73b66905aca2db76ecb0858729d7605fa782",
+        "ClimaCoupler.jl": "062144fbe357a79524b35dc0a85231eff34f8eb3",
+        "ClimaCoupler.jl-mod": "756ae589b6e2de4ff5ee215e83d6ba21d0718276",
+        "RRTMGP.jl": "1e6528e68c4c274a20286675af284126d9f69c1b",
+        "RRTMGP.jl-mod": "059835637c55255af32bb9d148a81a36b89fd5e4"
+      },
+      "same_gpu": true
     }
   ],
   "note": "One entry per unprofiled AMIP pair, each an independent pair of runs of the same committed code. `speedup_pct` follows results/summary.json: 1 - baseline_sypd/mod_sypd. `spread_points` across pairs of one treatment is this measurement's own repeatability, to be read against the null test's noise floor in results/null-record/.",
@@ -2719,6 +2773,45 @@
       "margin_exceeds_repeat_spread": true,
       "margin_exceeds_floor_spread": true,
       "predicted_if_order_explains_null_pct": 7.676
+    },
+    "17f3c0cfc9bd3c88": {
+      "n_pairs": 1,
+      "treatment": [
+        "ClimaAtmos.jl-mod",
+        "ClimaCoupler.jl-mod"
+      ],
+      "speedups_pct": [
+        21.528
+      ],
+      "mean_pct": 21.528,
+      "min_pct": 21.528,
+      "max_pct": 21.528,
+      "spread_points": 0.0,
+      "stacks": 1,
+      "orders": [
+        "baseline_first"
+      ],
+      "gpu_assignments": [
+        {
+          "baseline": [
+            0
+          ],
+          "mod": [
+            0
+          ]
+        }
+      ],
+      "same_gpu_pairs": 1,
+      "by_order": {
+        "baseline_first": {
+          "n": 1,
+          "mean_pct": 21.528
+        }
+      },
+      "margin_over_null_points": 19.659,
+      "margin_exceeds_repeat_spread": true,
+      "margin_exceeds_floor_spread": true,
+      "predicted_if_order_explains_null_pct": 16.594
     }
   },
   "null_test": {
@@ -2733,11 +2826,11 @@
       "ClimaCoupler.jl-mod"
     ],
     "speedups_pct": [
-      12.61
+      21.528
     ],
-    "mean_pct": 12.61,
-    "min_pct": 12.61,
-    "max_pct": 12.61,
+    "mean_pct": 21.528,
+    "min_pct": 21.528,
+    "max_pct": 21.528,
     "spread_points": 0.0,
     "stacks": 1,
     "orders": [
@@ -2757,14 +2850,14 @@
     "by_order": {
       "baseline_first": {
         "n": 1,
-        "mean_pct": 12.61
+        "mean_pct": 21.528
       }
     },
-    "margin_over_null_points": 10.741,
+    "margin_over_null_points": 19.659,
     "margin_exceeds_repeat_spread": true,
     "margin_exceeds_floor_spread": true,
-    "predicted_if_order_explains_null_pct": 7.676,
-    "diff_digest": "2da52299f75b2b7e"
+    "predicted_if_order_explains_null_pct": 16.594,
+    "diff_digest": "17f3c0cfc9bd3c88"
   },
   "most_repeated_treatment": {
     "n_pairs": 3,

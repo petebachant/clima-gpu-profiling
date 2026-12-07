@@ -5,16 +5,16 @@
   ],
   "artifacts": {
     "output/gpu_amip_progedmf_1M_land_he16/artifacts/sypd.txt": {
-      "bytes": 19,
+      "bytes": 20,
       "cached_as": "results/upstream-baseline/sypd.txt",
-      "sha256": "26f7a1f0163778b801442d9cd901f3f1298ae0181ef39335c212e20f0a9366d8",
-      "value": 0.2600097397301682
+      "sha256": "4b5c2302b322be7ead10dd9467109fd66e02a76453f24bb8023b93d6ddcc7098",
+      "value": 0.25829077367466646
     },
     "output/gpu_amip_progedmf_1M_land_he16/artifacts/walltime_per_step.txt": {
       "bytes": 11,
       "cached_as": "results/upstream-baseline/walltime_per_step.txt",
-      "sha256": "75bc1f6368b995fcf5075c29d9166ac067b9dcac55b8b41c61d31285188b9a8f",
-      "value": 0.31589404
+      "sha256": "532b09eee0b94a3442c096b6d33c85079092b54df09adce6fe5b4db11f06c2b8",
+      "value": 0.31799635
     }
   },
   "artifacts_available": 9,
@@ -22,7 +22,7 @@
   "branch": "main",
   "build": {
     "branch": "main",
-    "commit": "8dee204fb9a38519f355af2062e5efb283c9bd60",
+    "commit": "e925c9e0fad67fccf14c6d2131f40e61441bedf2",
     "config": {
       "BENCHMARK_CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/benchmark_configs",
       "CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/nightly_configs"
@@ -31,21 +31,45 @@
       "COUPLER_COMMIT": "ff8318886e257c33b864b09c540f74f718ebcd58",
       "UPSTREAM_PACKAGES": "ClimaAtmos ClimaCore ClimaTimeSteppers Thermodynamics ClimaLand SurfaceFluxes RRTMGP"
     },
-    "finished_at": "2026-12-04T08:46:22.815Z",
+    "finished_at": "2026-12-07T18:21:52.688Z",
     "meta_data": {
-      "baseline_sypd": "0.2600097397301682",
-      "buildkite:git:commit": "commit 8dee204fb9a38519f355af2062e5efb283c9bd60\nAuthor:     Zhaoyi Shen <11598433+szy21@users.noreply.github.com>\nAuthorDate: Fri Dec 4 07:01:30 2026 +0000\nCommit:     GitHub <noreply@github.com>\nCommitDate: Fri Dec 4 07:01:30 2026 +0000\n\n    Restrict the updraft variance-fidelity rule to liquid, non-equilibrium environment cloud (#5036)\n    \n    With `sgs_variance_fidelity_model: updraft`, the blend weight of the updraft\n    rule, W = \u03a3 a_j f_j L_j / \u03a3 a_j, is about 1 wherever a cloudy updraft exists,\n    so the rule replaces the environment's own width by the updraft one in every\n    cloudy layer, including stratocumulus decks and glaciated anvils, where the\n    environment cloud is not detrained updraft air. The weight is now multiplied by\n    \n        \u03bb_env f_neq,\n    \n    with \u03bb_env = q_lcl / (q_lcl + q_icl) the liquid fraction of the environment\n    condensate (TD.liquid_fraction; c_u is calibrated on warm liquid cloud) and\n    f_neq the fraction of the environment condensate in excess of the equilibrium\n    condensate of the environment's own fluctuations: the condensate supplied from\n    outside that equilibrium, such as by detrainment. f_neq is the marker of the\n    environment autoconversion, `env_detrained_condensate_fraction`, evaluated at\n    the same equilibrium condensate as the equilibrium rule,\n    `equilibrium_condensate(\u03bc_S, \u03c3_S, lin, curv, c)`. The rule runs before the SGS\n    moments that hold the autoconversion's \u03bb_eq, so a two-argument method\n    `env_detrained_condensate_fraction(q_c, q_c_eq)` takes q_c_eq directly and the\n    four-argument (\u03bb_eq) method wraps it. Environment cloud at or below its\n    equilibrium condensate (f_neq = 0) and glaciated cloud keep the equilibrium\n    fidelity.\n    \n    No new parameters. The default `equilibrium` fidelity is unchanged. With the\n    10 s condensation timescale, an excess over equilibrium relaxes within\n    seconds, so f_neq is small wherever there is environment condensate and the\n    rule stays close to the equilibrium fidelity (DYCOMS RF01 column LWP as the\n    equilibrium fidelity, BOMEX cloud-base LWP 22\u201325 \u2192 25\u201326 g/m\u00b2).\n    \n    Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\n"
+      "baseline_sypd": "0.25829077367466646",
+      "buildkite:git:commit": "commit e925c9e0fad67fccf14c6d2131f40e61441bedf2\nAuthor:     Costa Christopoulos <christopouloscosta@gmail.com>\nAuthorDate: Mon Dec 7 17:35:18 2026 +0000\nCommit:     GitHub <noreply@github.com>\nCommitDate: Mon Dec 7 17:35:18 2026 +0000\n\n    Reduce mslp to sea level with the ECMWF IFS method (#5022)\n    \n    Compute the mslp diagnostic with the reduction of the IFS (FULL-POS\n    CTSTAR/PPPMER; Trenberth et al. 1993), which gives ERA5's msl: the\n    surface pressure (integrated hydrostatically over the half cell below the\n    lowest level) is reduced with the lowest-level temperature extrapolated to\n    the surface at 6.5 K/km, the fictitious column limited to 290.5 K over warm\n    terrain and raised toward 255 K over cold terrain, and the dry gas constant.\n    \n    The previous reduction from the lowest level with a fixed lapse rate, compared\n    with the IFS method, overestimated mslp by up to ~30 hPa over cold high\n    terrain and underestimated it by up to ~20 hPa over warm high terrain. Applied\n    offline to ERA5 sp, t2m, and orography, the method reproduces ERA5 msl to\n    0.01 hPa at sea level and 0.6 hPa (95th percentile) in the warm branch.\n    \n    mslp no longer requires moisture, so it is also available for dry models.\n    \n    Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\n"
     },
-    "number": 900,
+    "number": 923,
     "state": "passed",
     "toolchain": "climacommon/2026_11_06-1.13.3",
-    "web_url": "https://buildkite.com/clima/climaatmos-end-to-end-performance/builds/900"
+    "web_url": "https://buildkite.com/clima/climaatmos-end-to-end-performance/builds/923"
   },
-  "fetched_at": "2026-12-04T18:30:08+00:00",
+  "fetched_at": "2026-12-07T19:00:04+00:00",
   "implied_timestep_s": 30.0,
   "pipeline": "climaatmos-end-to-end-performance",
   "requested_commit": null,
   "series": [
+    {
+      "commit": "e925c9e0f",
+      "finished_at": "2026-12-07",
+      "number": 923,
+      "state": "passed",
+      "sypd": 0.25829077367466646,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "508ec00d1",
+      "finished_at": "2026-12-07",
+      "number": 922,
+      "state": "passed",
+      "sypd": 0.2560827282058299,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "5b76cd870",
+      "finished_at": "2026-12-05",
+      "number": 921,
+      "state": "passed",
+      "sypd": 0.2564408798058686,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
     {
       "commit": "8dee204fb",
       "finished_at": "2026-12-04",
@@ -821,30 +845,6 @@
       "state": "passed",
       "sypd": 0.3722381098377987,
       "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "891f2eaf5",
-      "finished_at": "2026-10-24",
-      "number": 318,
-      "state": "passed",
-      "sypd": 0.37246602605872875,
-      "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "e855b8db0",
-      "finished_at": "2026-10-24",
-      "number": 317,
-      "state": "passed",
-      "sypd": 0.3755642765495532,
-      "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "78d86b31f",
-      "finished_at": "2026-10-23",
-      "number": 316,
-      "state": "passed",
-      "sypd": 0.3834318801711787,
-      "toolchain": "climacommon/2025_05_15"
     }
   ],
   "series_stats": {
@@ -858,11 +858,11 @@
       "toolchain": "climacommon/2026_11_06-1.13.3"
     },
     "current_toolchain_latest": {
-      "commit": "8dee204fb",
-      "finished_at": "2026-12-04",
-      "number": 900,
+      "commit": "e925c9e0f",
+      "finished_at": "2026-12-07",
+      "number": 923,
       "state": "passed",
-      "sypd": 0.2600097397301682,
+      "sypd": 0.25829077367466646,
       "toolchain": "climacommon/2026_11_06-1.13.3"
     },
     "excluded_as_excursions": 13,
@@ -946,11 +946,11 @@
         "toolchain": "climacommon/2026_11_06-1.13.3"
       }
     ],
-    "median_sypd": 0.2806989554243258,
-    "moved_pct_on_current_toolchain": 9.46,
-    "moved_pct_since": -16.63,
+    "median_sypd": 0.27446501858398886,
+    "moved_pct_on_current_toolchain": 8.74,
+    "moved_pct_since": -17.19,
     "passed_in_series": 82,
-    "passed_on_current_toolchain": 41,
+    "passed_on_current_toolchain": 44,
     "reference_build": {
       "commit": "f11199042",
       "finished_at": "2026-11-24",
