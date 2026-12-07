@@ -238,6 +238,12 @@ environments:
     kind: uv-venv
     prefix: .venv-nc
     python: "3.13"
+  era5:
+    # Reads ERA5 from public zarr stores and scores AMIP runs against it.
+    path: requirements-era5.txt
+    kind: uv-venv
+    prefix: .venv-era5
+    python: "3.13"
 
 pipeline:
   stages:
@@ -805,6 +811,12 @@ pipeline:
       # the whole PR, with #4984 beneath it, is worth against the main it is
       # based on. It reads the standing pipeline's shared results, so it is
       # frozen on main and live at meas/2026-12-07-pr4985.
+    lie-split:
+      kind: markdown
+      target_path: docs/experiments/lie-split.md
+      environment: py
+      # CliMA/ClimaAtmos.jl#4993 against its merge-base: throughput, stability
+      # and accuracy, with the extra AMIP runs the comparison needs.
     order-and-cap:
       kind: markdown
       target_path: docs/experiments/order-and-cap.md
