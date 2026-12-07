@@ -20,6 +20,9 @@ coupler keys to their defaults.
     the trajectory is the benchmark's.
   * `nanstep`: the same check with snapshots every step, including the
     updraft's, to find where a blowup starts once `nancheck` has found when.
+  * `nanlocate`: `nanstep` without the check, which throws before the failing
+    step's snapshot is written, stopped two steps past the step `nancheck`
+    found, so the snapshots show which columns went to NaN.
 """
 
 import argparse
@@ -86,16 +89,22 @@ def main():
         "    reduction_time: inst\n",
     )
 
+    nanstep = replace_once(
+        replace_once(nancheck, "period: 1hours\n", "period: 120secs\n"),
+        "tke, pr, hfls, hfss, ts]\n",
+        "tke, pr, hfls, hfss, ts, arup, waup, taup, husup, clwup, cliup]\n",
+    )
+    # #4993 at af1c79e16 first has NaN at step 45 (5400 s).
+    nanlocate = replace_once(nanstep, "check_nan_every: 1\n", "check_nan_every: 0\n")
+    nanlocate = replace_once(nanlocate, 't_end: "345600secs"\n', 't_end: "5640secs"\n')
+
     variants = {
         "perturbed": perturbed,
         "dt30": with_dt(30),
         "dt180": with_dt(180),
         "nancheck": nancheck,
-        "nanstep": replace_once(
-            replace_once(nancheck, "period: 1hours\n", "period: 120secs\n"),
-            "tke, pr, hfls, hfss, ts]\n",
-            "tke, pr, hfls, hfss, ts, arup, waup, taup, husup, clwup, cliup]\n",
-        ),
+        "nanstep": nanstep,
+        "nanlocate": nanlocate,
     }
     for name, text in variants.items():
         assert text != base

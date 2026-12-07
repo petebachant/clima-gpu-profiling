@@ -21,7 +21,7 @@ The benchmark config is unchanged and sets none of the keys #4993 changes, so it
 ## Runs
 
 The throughput figures and the benchmark-timestep pair come from the project's standing stages: the nsys pair over 120 profiled steps and the unprofiled AMIP pair over four simulated days at dt = 120 s.
-This document adds seven more AMIP runs, declared below so that it owns them:
+This document adds eight more AMIP runs, declared below so that it owns them:
 
 | Run | Arm | dt | What it is for |
 |---|---|---|---|
@@ -33,7 +33,8 @@ This document adds seven more AMIP runs, declared below so that it owns them:
 | `baseline-dt180` | `main` | 180 s | Stability at the timestep upstream's nightly AMIP now uses |
 | `mod-dt180` | #4993 | 180 s | The same for #4993 |
 | `mod-nancheck` | #4993 | 120 s | The benchmark, NaN-checked every step with hourly snapshots, to find when `mod` went to NaN |
-| `mod-nanstep` | #4993 | 120 s | The same with a snapshot every step, updraft included, to find where |
+| `mod-nanstep` | #4993 | 120 s | The same with a snapshot every step, updraft included, up to the NaN |
+| `mod-nanlocate` | #4993 | 120 s | The same without the check, stopped two steps past the NaN, to find which columns |
 
 AMIP runs here are deterministic, and `perturb_initstate` only applies to idealized setups, so without the perturbed run there is nothing to say whether a difference between arms is larger than chaos would make it.
 The variant configs are generated from the benchmark config by `scripts/make-amip-variants.py`, so they cannot drift from it.
@@ -47,7 +48,7 @@ That copy's radiative fluxes are missing for 2010, so radiation is not scored.
 
 ## Stages
 
-```python calkit stage name=variants environment=py outputs=[{path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_perturbed.yml, storage: git}, {path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt30.yml, storage: git}, {path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt180.yml, storage: git}, {path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nancheck.yml, storage: git}, {path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanstep.yml, storage: git}, {path: results/experiments/lie-split/config/roundoff-perturbation.toml, storage: git}] inputs=[scripts/make-amip-variants.py, ClimaCoupler.jl/config/benchmark_configs/amip_progedmf_1m_land_he16.yml, ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml]
+```python calkit stage name=variants environment=py outputs=[{path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_perturbed.yml, storage: git}, {path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt30.yml, storage: git}, {path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_dt180.yml, storage: git}, {path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nancheck.yml, storage: git}, {path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanstep.yml, storage: git}, {path: results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanlocate.yml, storage: git}, {path: results/experiments/lie-split/config/roundoff-perturbation.toml, storage: git}] inputs=[scripts/make-amip-variants.py, ClimaCoupler.jl/config/benchmark_configs/amip_progedmf_1m_land_he16.yml, ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml]
 import subprocess
 import sys
 
@@ -132,6 +133,17 @@ bash scripts/run-julia-script.sh --project=ClimaCoupler.jl-mod/experiments/AMIP 
   ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl \
   --config_file results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanstep.yml \
   --job_id lie-split-mod-nanstep
+echo "stability-probe exit status: $?"
+```
+
+```sh calkit stage name=mod-nanlocate environment=clima inputs=[scripts/run-julia-script.sh, results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanlocate.yml, RRTMGP.jl-mod/src, RRTMGP.jl-mod/ext, ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl, ClimaCoupler.jl-mod/src, ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml, ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml, ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl, ClimaCore.jl-mod/ext, ClimaCore.jl-mod/src, ClimaCore.jl-mod/lib, ClimaAtmos.jl-mod/src, ClimaAtmos.jl-mod/toml] scheduler={options: [--gpus=1, --time=120]}
+#!/usr/bin/env bash
+# The same run unchecked and stopped just past the NaN, so the snapshots
+# include it; its status is recorded and the stage succeeds either way.
+bash scripts/run-julia-script.sh --project=ClimaCoupler.jl-mod/experiments/AMIP \
+  ClimaCoupler.jl-mod/experiments/AMIP/run_simulation.jl \
+  --config_file results/experiments/lie-split/config/amip_progedmf_1m_land_he16_nanlocate.yml \
+  --job_id lie-split-mod-nanlocate
 echo "stability-probe exit status: $?"
 ```
 
