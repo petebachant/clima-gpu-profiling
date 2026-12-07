@@ -18,6 +18,8 @@ coupler keys to their defaults.
     1024, which stops the run on the first step with a NaN, and hourly
     snapshots of the fields a blowup shows up in. Both only read the state, so
     the trajectory is the benchmark's.
+  * `nanstep`: the same check with snapshots every step, including the
+    updraft's, to find where a blowup starts once `nancheck` has found when.
 """
 
 import argparse
@@ -89,6 +91,11 @@ def main():
         "dt30": with_dt(30),
         "dt180": with_dt(180),
         "nancheck": nancheck,
+        "nanstep": replace_once(
+            replace_once(nancheck, "period: 1hours\n", "period: 120secs\n"),
+            "tke, pr, hfls, hfss, ts]\n",
+            "tke, pr, hfls, hfss, ts, arup, waup, taup, husup, clwup, cliup]\n",
+        ),
     }
     for name, text in variants.items():
         assert text != base
