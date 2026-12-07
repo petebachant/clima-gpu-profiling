@@ -158,6 +158,33 @@ questions:
       explanation: How far each diagnostic diverges between the arms, day by day.
       git_ref: meas/2026-12-04-water-solve-fusion
 
+  - question: What is CliMA/ClimaAtmos.jl#4985, with #4984 beneath it, worth to AMIP?
+    answer: 'The stack raises AMIP throughput by {sypd_gain:.1f}% over the main it is based on, about
+      half of it from water_coupled_solve.jl alone, and cuts kernel launches from {base_launches} to
+      {mod_launches} per 120 steps. It changes the answers, but moves no global mean by more than
+      {max_gm:.4f} of its field''s spatial spread over four days.'
+    evidence:
+    - kind: document
+      path: docs/experiments/pr4985.md
+      section: Where the time went
+      explanation: The treatment, its AMIP and device measurements, the phases the saving comes
+        from, and the answer comparison.
+      git_ref: meas/2026-12-07-pr4985
+    - kind: result
+      path: results/docs/pr4985.json
+      values:
+        sypd_gain: amip.sypd_gain_pct
+        base_launches: device.base_launches
+        mod_launches: device.mod_launches
+        max_gm: answers.max_abs_global_mean_change_over_std
+      explanation: The figures the document renders, derived from the standing pipeline's results
+        for the pass that measured this arm.
+      git_ref: meas/2026-12-07-pr4985
+    - path: diffs/ClimaAtmos.jl.diff
+      explanation: 'The whole treatment, #4984 and #4985, as make-diffs recorded it between the two
+        arms.'
+      git_ref: meas/2026-12-07-pr4985
+
 tables:
   - path: results/top-kernels.csv
     title: Top 20 GPU kernels, baseline vs. mod
@@ -769,6 +796,14 @@ pipeline:
       # its water_coupled_solve.jl is worth alone on main. It reads the
       # standing pipeline's shared results, so it is frozen here and live at
       # meas/2026-12-04-water-solve-fusion.
+    pr4985:
+      kind: markdown
+      target_path: docs/experiments/pr4985.md
+      environment: py
+      # A throwaway question to aid review of CliMA/ClimaAtmos.jl#4985: what
+      # the whole PR, with #4984 beneath it, is worth against the main it is
+      # based on. It reads the standing pipeline's shared results, so it is
+      # frozen on main and live at meas/2026-12-07-pr4985.
     order-and-cap:
       kind: markdown
       target_path: docs/experiments/order-and-cap.md
