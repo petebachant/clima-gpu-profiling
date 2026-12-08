@@ -185,6 +185,28 @@ questions:
         arms.'
       git_ref: meas/2026-12-07-pr4985
 
+  - question: Does CliMA/ClimaAtmos.jl#4993 run the AMIP benchmark?
+    answer: 'No. At {sha} it goes to NaN at step {step}, {minutes} minutes in, starting in {cells}
+      cells of the western Pacific whose state a step earlier was unremarkable, so its throughput
+      and accuracy were not measured.'
+    evidence:
+    - kind: document
+      path: docs/experiments/lie-split.md
+      section: Stability
+      explanation: When and where the NaN starts, how fast it spreads, and how the failing columns
+        compared with their neighbors before it.
+      git_ref: wip/2026-12-08-lie-split
+    - kind: result
+      path: results/docs/lie-split.json
+      values:
+        sha: treatment.mod_atmos_sha
+        step: stability.first_nan_step
+        minutes: stability.first_nan_minutes
+        cells: stability.cells_first
+      explanation: The figures the document renders, from the NaN-checked rerun's log and the
+        snapshots of the unchecked one.
+      git_ref: wip/2026-12-08-lie-split
+
 tables:
   - path: results/top-kernels.csv
     title: Top 20 GPU kernels, baseline vs. mod
@@ -815,8 +837,11 @@ pipeline:
       kind: markdown
       target_path: docs/experiments/lie-split.md
       environment: py
-      # CliMA/ClimaAtmos.jl#4993 against its merge-base: throughput, stability
-      # and accuracy, with the extra AMIP runs the comparison needs.
+      frozen: true
+      # Whether CliMA/ClimaAtmos.jl#4993 survives the AMIP benchmark, and where
+      # it goes to NaN. Its values read #4993's treatment and logs, which the
+      # next pass replaced, so it is frozen on main and live at
+      # wip/2026-12-08-lie-split.
     auto-cap-on-main:
       kind: markdown
       target_path: docs/experiments/auto-cap-on-main.md
