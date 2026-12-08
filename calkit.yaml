@@ -848,8 +848,10 @@ pipeline:
       environment: py
       # CliMA/ClimaCore.jl#2720 re-priced on the 2026-12-08 stack, where
       # upstream had rewritten most of its targets and moved to 16-wave
-      # launches. Reads the standing nsys and AMIP pairs, so freeze it on main
-      # once it is tagged.
+      # launches. Frozen on main: it reads the standing nsys and AMIP pairs
+      # and declares a census on ClimaCore.jl-mod, which the next pass
+      # replaces. meas/2026-12-08-auto-cap-on-main has it live.
+      frozen: true
     order-and-cap:
       kind: markdown
       target_path: docs/experiments/order-and-cap.md
