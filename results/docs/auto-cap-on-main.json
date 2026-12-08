@@ -1,0 +1,150 @@
+{
+  "census": {
+    "specializations": 696,
+    "capped": 3,
+    "already_resident": 688,
+    "edge_too_far": 5,
+    "spill_over_budget": 0,
+    "cap_not_honored": 0,
+    "buys_no_warps": 0,
+    "max_shed": 12,
+    "max_warps": 16,
+    "steps": 35,
+    "pass_filter_at_16": 8,
+    "pass_filter_at_32": 37
+  },
+  "capped_kernels": [
+    {
+      "kernel": "set_environment_1m_tendency__FILE_ClimaAtmos_jl_src_cache_microphysics_c",
+      "decisions": [
+        {
+          "reason": "already_resident",
+          "registers": 92,
+          "cap": -1,
+          "warps_before": 20,
+          "warps_after": -1,
+          "local_before": 296,
+          "local_after": -1
+        },
+        {
+          "reason": "capped",
+          "registers": 105,
+          "cap": 96,
+          "warps_before": 16,
+          "warps_after": 20,
+          "local_before": 296,
+          "local_after": 320
+        }
+      ],
+      "shares_name_with_declined": true,
+      "registers_baseline": "92,105",
+      "registers_mod": "92,96",
+      "launches": 720,
+      "baseline_ms": 3772.4,
+      "mod_ms": 3501.9,
+      "change_pct": -7.17
+    },
+    {
+      "kernel": "update_sgs_massflux_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equation",
+      "decisions": [
+        {
+          "reason": "capped",
+          "registers": 140,
+          "cap": 128,
+          "warps_before": 12,
+          "warps_after": 16,
+          "local_before": 0,
+          "local_after": 0
+        }
+      ],
+      "shares_name_with_declined": false,
+      "registers_baseline": "140",
+      "registers_mod": "128",
+      "launches": 480,
+      "baseline_ms": 2375.4,
+      "mod_ms": 2312.2,
+      "change_pct": -2.66
+    },
+    {
+      "kernel": "_FILE_ClimaLand_F4IA1_src_shared_utilities_drivers_jl_L538",
+      "decisions": [
+        {
+          "reason": "capped",
+          "registers": 108,
+          "cap": 96,
+          "warps_before": 16,
+          "warps_after": 20,
+          "local_before": 32,
+          "local_after": 64
+        }
+      ],
+      "shares_name_with_declined": false,
+      "registers_baseline": "108",
+      "registers_mod": "96",
+      "launches": 480,
+      "baseline_ms": 69.6,
+      "mod_ms": 67.5,
+      "change_pct": -3.02
+    }
+  ],
+  "device": {
+    "device_ms_baseline": 36153.2,
+    "device_ms": 35811.2,
+    "capped_priced": 3,
+    "capped_unpriced": 0,
+    "capped_pct_of_device": 17.2,
+    "saving_ms": 341.9,
+    "saving_pct": 0.946,
+    "capped_saving_ms": 335.9,
+    "capped_saving_pct": 5.4,
+    "capped_share_of_saving_pct": 98.2,
+    "untreated_drift_pct": -0.02,
+    "unpaired_names_baseline": 0,
+    "unpaired_names_mod": 0
+  },
+  "wall_clock": {
+    "sypd_pct": -0.057,
+    "nsys_pct": 2.86,
+    "null_floor_pct": 1.869,
+    "null_spread_points": 1.196,
+    "margin_over_null_points": -1.926,
+    "margin_exceeds_null_spread": false
+  },
+  "answers": {
+    "bitwise_identical": true,
+    "n_variables": 79,
+    "n_identical": 79
+  },
+  "capped_by_function": {
+    "set_environment_1m_tendency": {
+      "registers": 105,
+      "cap": 96,
+      "warps_before": 16,
+      "warps_after": 20,
+      "pct_of_device": 10.43,
+      "change_pct": -7.17
+    },
+    "update_sgs_massflux_jacobian": {
+      "registers": 140,
+      "cap": 128,
+      "warps_before": 12,
+      "warps_after": 16,
+      "pct_of_device": 6.57,
+      "change_pct": -2.66
+    },
+    "shared_utilities_drivers_jl_L538": {
+      "registers": 108,
+      "cap": 96,
+      "warps_before": 16,
+      "warps_after": 20,
+      "pct_of_device": 0.19,
+      "change_pct": -3.02
+    }
+  },
+  "prior": {
+    "specializations": 690,
+    "capped": 5,
+    "capped_pct_of_device": 25.74,
+    "saving_pct": 2.917
+  }
+}

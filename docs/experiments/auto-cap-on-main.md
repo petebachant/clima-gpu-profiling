@@ -37,7 +37,7 @@ bash scripts/run-julia-script.sh \
 The device figures come from the standing nsys pair, aggregated over every kernel rather than the twenty rows of `results/top-kernels.csv`, which would leave the smaller capped kernels unpriced.
 A kernel name is a call site, and one call site can compile to several specializations of which the policy caps only some, so a name the policy capped is priced whole and flagged when it also carries a declined specialization.
 
-```python calkit stage name=values environment=py outputs=[{path: results/docs/auto-cap-on-main.json, storage: git}] inputs=[results/experiments/auto-cap-on-main/census.toml, results/nsys/baseline.sqlite, results/nsys/mod.sqlite, results/summary.json, results/null-census.json, results/amip-answer-diff.json, results/treatment.json]
+```python calkit stage name=values environment=py outputs=[{path: results/docs/auto-cap-on-main.json, storage: git}] inputs=[results/experiments/auto-cap-on-main/census.toml, results/nsys/baseline.sqlite, results/nsys/mod.sqlite, results/summary.json, results/null-census.json, results/amip-answer-diff.json, results/treatment.json, results/docs/auto-register-cap.json]
 import json
 import sqlite3
 import tomllib
@@ -47,11 +47,22 @@ census = tomllib.load(open("results/experiments/auto-cap-on-main/census.toml", "
 rows = list(census["decisions"].values())
 
 
+# A call-site name carries the arm's checkout path, which is the only thing
+# that differs between the arms' names, so both arms and the census are keyed
+# on the baseline's spelling.
+def profile_name(name):
+    return name.replace("_jl_mod_", "_jl_")
+
+
 def by_name(path):
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     q = """select s.value, count(*), sum(k.end - k.start), group_concat(distinct k.registersPerThread)
            from CUPTI_ACTIVITY_KIND_KERNEL k join StringIds s on s.id = k.shortName group by 1"""
-    out = {name: (n, ns / 1e6, regs) for name, n, ns, regs in con.execute(q)}
+    out = {}
+    for name, n, ns, regs in con.execute(q):
+        key = profile_name(name)
+        assert key not in out, f"two names map to {key}"
+        out[key] = (n, ns / 1e6, regs)
     con.close()
     return out
 
@@ -61,12 +72,6 @@ mod = by_name("results/nsys/mod.sqlite")
 device_base = sum(v[1] for v in base.values())
 device_mod = sum(v[1] for v in mod.values())
 paired = set(base) & set(mod)
-
-
-# A census name is the profile's name with the arm's path suffix, which the
-# baseline lacks; the arms share one naming code, so nothing else differs.
-def profile_name(name):
-    return name.replace("_jl_mod_", "_jl_")
 
 
 decisions_by_name = defaultdict(list)
@@ -168,6 +173,34 @@ values = {
         "n_identical": answers["n_identical"],
     },
 }
+
+
+# One entry per capped call site, keyed by its function name (or its line when
+# the call site has none), carrying the specialization the policy capped.
+def label(n):
+    return n.split("_FILE_")[0].rstrip("_") or n.rsplit("_src_", 1)[-1]
+
+
+values["capped_by_function"] = {}
+for n in priced:
+    d = next(d for d in decisions_by_name[n] if d["reason"] == "capped")
+    values["capped_by_function"][label(n)] = {
+        "registers": d["registers"],
+        "cap": d["cap"],
+        "warps_before": d["warps_per_sm"],
+        "warps_after": d["capped_warps_per_sm"],
+        "pct_of_device": round(100.0 * base[n][1] / device_base, 2),
+        "change_pct": round(100.0 * (mod[n][1] - base[n][1]) / base[n][1], 2),
+    }
+
+# The 2026-11-16 pricing this re-asks, for the comparison only.
+prior = json.load(open("results/docs/auto-register-cap.json"))
+values["prior"] = {
+    "specializations": prior["census"]["specializations"],
+    "capped": prior["census"]["capped"],
+    "capped_pct_of_device": prior["device"]["capped_pct_of_device"],
+    "saving_pct": prior["device"]["saving_pct"],
+}
 json.dump(values, open("results/docs/auto-cap-on-main.json", "w"), indent=2)
 ```
 
@@ -175,6 +208,29 @@ json.dump(values, open("results/docs/auto-cap-on-main.json", "w"), indent=2)
 
 ## Result
 
-To be written from the values above once the census and both pairs have run.
+### What it caps
+
+Over a <!-- calkit value key=census.steps -->35<!-- /calkit value -->-step run the policy saw <!-- calkit value key=census.specializations -->696<!-- /calkit value --> specializations and capped <!-- calkit value key=census.capped -->3<!-- /calkit value -->, against <!-- calkit value key=prior.capped -->5<!-- /calkit value --> of <!-- calkit value key=prior.specializations -->690<!-- /calkit value --> on the 2026-11-16 stack.
+It declined <!-- calkit value key=census.already_resident -->688<!-- /calkit value --> as already resident above <!-- calkit value key=census.max_warps -->16<!-- /calkit value --> warps per SM and <!-- calkit value key=census.edge_too_far -->5<!-- /calkit value --> because the edge below was more than <!-- calkit value key=census.max_shed -->12<!-- /calkit value --> registers away, and no kernel reached the honored, warp or spill gates and failed them.
+So the residency filter still does all the selecting, as `docs/learnings.md` 8w found.
+
+The three it capped are different kernels from the ones the pull request priced.
+`set_environment_1m_tendency` goes from <!-- calkit value key=capped_by_function.set_environment_1m_tendency.registers -->105<!-- /calkit value --> to <!-- calkit value key=capped_by_function.set_environment_1m_tendency.cap -->96<!-- /calkit value --> registers and from <!-- calkit value key=capped_by_function.set_environment_1m_tendency.warps_before -->16<!-- /calkit value --> to <!-- calkit value key=capped_by_function.set_environment_1m_tendency.warps_after -->20<!-- /calkit value --> warps per SM, and is <!-- calkit value key=capped_by_function.set_environment_1m_tendency.pct_of_device format="{:.2f}" -->10.43<!-- /calkit value -->% of baseline device time.
+`update_sgs_massflux_jacobian` goes from <!-- calkit value key=capped_by_function.update_sgs_massflux_jacobian.registers -->140<!-- /calkit value --> to <!-- calkit value key=capped_by_function.update_sgs_massflux_jacobian.cap -->128<!-- /calkit value --> registers and from <!-- calkit value key=capped_by_function.update_sgs_massflux_jacobian.warps_before -->12<!-- /calkit value --> to <!-- calkit value key=capped_by_function.update_sgs_massflux_jacobian.warps_after -->16<!-- /calkit value --> warps, and is <!-- calkit value key=capped_by_function.update_sgs_massflux_jacobian.pct_of_device format="{:.2f}" -->6.57<!-- /calkit value -->%.
+A ClimaLand driver kernel goes from <!-- calkit value key=capped_by_function.shared_utilities_drivers_jl_L538.registers -->108<!-- /calkit value --> to <!-- calkit value key=capped_by_function.shared_utilities_drivers_jl_L538.cap -->96<!-- /calkit value --> and is <!-- calkit value key=capped_by_function.shared_utilities_drivers_jl_L538.pct_of_device format="{:.2f}" -->0.19<!-- /calkit value -->%.
+Together the capped call sites are <!-- calkit value key=device.capped_pct_of_device format="{:.2f}" -->17.20<!-- /calkit value -->% of device time, against <!-- calkit value key=prior.capped_pct_of_device format="{:.2f}" -->25.74<!-- /calkit value -->% on the earlier stack.
+
+### What it is worth on the device
+
+The mod arm spends <!-- calkit value key=device.saving_pct format="{:.3f}" -->0.946<!-- /calkit value -->% less device time than the baseline, against <!-- calkit value key=prior.saving_pct format="{:.3f}" -->2.917<!-- /calkit value -->% on the earlier stack.
+Of that saving, <!-- calkit value key=device.capped_share_of_saving_pct format="{:.1f}" -->98.2<!-- /calkit value -->% is in the capped call sites, while the untreated kernels move by <!-- calkit value key=device.untreated_drift_pct format="{:.3f}" -->-0.020<!-- /calkit value -->%, so the saving is the policy's and is resolved well above the profile's own drift.
+`set_environment_1m_tendency` changes by <!-- calkit value key=capped_by_function.set_environment_1m_tendency.change_pct format="{:.2f}" -->-7.17<!-- /calkit value -->%, priced over its whole call site, which also carries an already-resident specialization the policy left alone.
+`update_sgs_massflux_jacobian` changes by <!-- calkit value key=capped_by_function.update_sgs_massflux_jacobian.change_pct format="{:.2f}" -->-2.66<!-- /calkit value -->% and the ClimaLand kernel by <!-- calkit value key=capped_by_function.shared_utilities_drivers_jl_L538.change_pct format="{:.2f}" -->-3.02<!-- /calkit value -->%.
+Both arms run main's multi-wave default launch, so these are the policy's figures under the launch model it would ship into.
+
+### Wall clock and answers
+
+The unprofiled AMIP pair moves SYPD by <!-- calkit value key=wall_clock.sypd_pct format="{:.3f}" -->-0.057<!-- /calkit value -->%, against a null floor of <!-- calkit value key=wall_clock.null_floor_pct format="{:.3f}" -->1.869<!-- /calkit value -->%, so a device saving this size cannot be seen on the wall clock and this pair says nothing about it either way.
+The two arms wrote <!-- calkit value key=answers.n_identical -->79<!-- /calkit value --> of <!-- calkit value key=answers.n_variables -->79<!-- /calkit value --> diagnostic variables bitwise identical, so on this stack the caps change no answer.
 
 <!-- /calkit values -->

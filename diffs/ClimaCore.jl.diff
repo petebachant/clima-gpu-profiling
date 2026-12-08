@@ -1,0 +1,710 @@
+diff --git a/ClimaCore.jl/NEWS.md b/ClimaCore.jl-mod/NEWS.md
+index a4f8709..128bc54 100644
+--- a/ClimaCore.jl/NEWS.md
++++ b/ClimaCore.jl-mod/NEWS.md
+@@ -26,6 +26,20 @@ main
+   holds for slices of 65 to 96 or 129 to 192 points, such as columns of 80 cell
+   faces. Fewer warps of each block are then idle, and more blocks fit on each
+   multiprocessor.
++- ![][badge-🚀performance] A GPU kernel is compiled with a register cap at the
++  edge of the occupancy band it would otherwise land just past, when a second
++  compile shows that the cap is honored, buys resident warps, and grows the
++  kernel's local frame by less than a budget. Since the launch geometry is
++  derived from the register count, those warps are resident threads. Over a
++  coupled AMIP configuration this capped 5 of 690 kernel specializations, left
++  the other 685 compiling as before, and lowered device time by 2.9%. Set
++  `CLIMA_AUTO_REGISTER_CAP=false` to compile as before, `maxregs = Val(:none)`
++  on one loop to exclude it, or `CLIMA_AUTO_REGISTER_CAP_EXEMPT` to exclude a
++  kernel by name; `ClimaCoreCUDAExt.auto_cap_decisions()` reports what was
++  decided and why.
++- ![][badge-🔥behavioralΔ] `maxregs = Val(:none)` and `maxregs = Val(:auto)` are
++  no longer synonyms in a loop over slices: `Val(:auto)` hands the choice to the
++  automatic cap above, and `Val(:none)` compiles with no cap.
+ 
+ v1.1.0
+ -------
+diff --git a/ClimaCore.jl/docs/src/reference/environment.md b/ClimaCore.jl-mod/docs/src/reference/environment.md
+index d2d6510..cb27ddf 100644
+--- a/ClimaCore.jl/docs/src/reference/environment.md
++++ b/ClimaCore.jl-mod/docs/src/reference/environment.md
+@@ -14,6 +14,12 @@ read once when the CUDA extension loads.
+ | `CLIMA_DSS_MAX_THREADS`                    | `ClimaCoreCUDAExt` | Integer (default `256`, at most `1024`)     | Threads per block for the DSS kernels.                                                                                                                                                                 |
+ | `CLIMA_NAME_CUDA_KERNELS_FROM_STACK_TRACE` | `ClimaCoreCUDAExt` | `true` or unset                             | Name each CUDA kernel after the call site that launched it, for profilers.                                                                                                                             |
+ | `CLIMA_COLLECT_KERNEL_STATS`               | `ClimaCoreCUDAExt` | `true` or unset                             | Record per-launch statistics for kernel-configuration sweeps. Read at precompilation of the extension, so changing it requires recompiling.                                                            |
++| `CLIMA_AUTO_REGISTER_CAP`                  | `ClimaCoreCUDAExt` | `true` (default) or `false`                 | Compile a kernel with a register cap at the edge of the occupancy band it compiles into, when a second compile shows the cap is honored, buys resident warps, and costs little local memory.           |
++| `CLIMA_AUTO_REGISTER_CAP_MAX_SHED`         | `ClimaCoreCUDAExt` | Integer (default `12`)                      | How many registers below its own count a kernel may be capped; a band edge further away than this is not asked for.                                                                                    |
++| `CLIMA_AUTO_REGISTER_CAP_MAX_WARPS`        | `ClimaCoreCUDAExt` | Integer (default `16`)                      | Resident warps per multiprocessor above which a kernel is left alone, no longer being short of residency.                                                                                              |
++| `CLIMA_AUTO_REGISTER_CAP_LOCAL_GROWTH_PCT` | `ClimaCoreCUDAExt` | Integer (default `25`)                      | How much a capped kernel's local frame may grow, as a percentage of the frame it compiled without a cap.                                                                                               |
++| `CLIMA_AUTO_REGISTER_CAP_LOCAL_SLACK`      | `ClimaCoreCUDAExt` | Integer (default `32`)                      | How much that frame may grow in bytes, whichever budget is larger; most kernels compile with no local frame, where any growth is infinite in relative terms.                                           |
++| `CLIMA_AUTO_REGISTER_CAP_EXEMPT`           | `ClimaCoreCUDAExt` | Comma-separated names (default empty)       | Kernels the cap is never applied to, matched as substrings of the kernel name, which requires `CLIMA_NAME_CUDA_KERNELS_FROM_STACK_TRACE`.                                                              |
+ 
+ The `*_MAX_*` and kernel-naming variables are read when the extension loads;
+ changing them requires a new Julia session. [`perf/sweep_kernel_configs.jl`](https://github.com/CliMA/ClimaCore.jl/blob/main/perf/sweep_kernel_configs.jl) sweeps them. The defaults
+diff --git a/ClimaCore.jl/ext/cuda/cuda_utils.jl b/ClimaCore.jl-mod/ext/cuda/cuda_utils.jl
+index a7f1743..1f06a4b 100644
+--- a/ClimaCore.jl/ext/cuda/cuda_utils.jl
++++ b/ClimaCore.jl-mod/ext/cuda/cuda_utils.jl
+@@ -142,6 +142,45 @@ function max_active_blocks(threads_per_block, regs_per_thread, shmem_per_block)
+     return (max_blocks_per_sm * attrs.sm_count, limit)
+ end
+ 
++# Resident warps per SM that a register count allows, by the register rules of
++# max_active_blocks above, so the two cannot disagree. Block size does not
++# enter: the register file bounds warps per scheduler, and that is the bound a
++# cap moves.
++max_warps_per_sm_by_regs(regs_per_thread::Int) =
++    max_warps_per_sm_by_regs(regs_per_thread, device_attributes())
++
++function max_warps_per_sm_by_regs(regs_per_thread::Int, attrs)
++    warps_per_sm = fld(attrs.max_threads_per_sm, attrs.threads_per_warp)
++    iszero(regs_per_thread) && return warps_per_sm
++    regs_per_thread > attrs.max_regs_per_thread && return 0
++    allocated_regs_per_warp =
++        cld(regs_per_thread * attrs.threads_per_warp, attrs.regs_per_allocation) *
++        attrs.regs_per_allocation
++    max_regs_per_scheduler = fld(attrs.max_regs_per_sm, attrs.schedulers_per_sm)
++    by_regs = fld(max_regs_per_scheduler, allocated_regs_per_warp) * attrs.schedulers_per_sm
++    return min(warps_per_sm, by_regs)
++end
++
++# The largest register count below `regs` that allows more resident warps, or
++# nothing when none does. Registers are allocated in granules, so warps fall in
++# bands: capping between this count and `regs` buys nothing, and capping below
++# it spends registers for no further warps, so it is the only cap worth asking
++# for. Memoized because the search is per compile and the answer is per device.
++const BAND_EDGE_CACHE = Dict{Int, Union{Int, Nothing}}()
++const BAND_EDGE_CACHE_LOCK = ReentrantLock()
++band_edge_below(regs::Int) =
++    @lock BAND_EDGE_CACHE_LOCK get!(BAND_EDGE_CACHE, regs) do
++        band_edge_below(regs, device_attributes())
++    end
++
++function band_edge_below(regs::Int, attrs)
++    warps = max_warps_per_sm_by_regs(regs, attrs)
++    for edge in (regs - 1):-1:1
++        max_warps_per_sm_by_regs(edge, attrs) > warps && return edge
++    end
++    return nothing
++end
++
+ """
+     DynamicShmem(region_bytes, region_threads)
+ 
+@@ -471,13 +510,19 @@ function _getenv_int(
+ end
+ 
+ # Refs to hold settings read from environment variables in __init__: kernel
+-# naming from stack traces, per-launch kernel statistics, and the wave count
+-# used by the launch-configuration search.
++# naming from stack traces, per-launch kernel statistics, the wave count used by
++# the launch-configuration search, and the automatic register cap below.
+ const NAME_KERNELS_FROM_STACK_TRACE = Ref{Bool}(false)
+ const COLLECT_KERNEL_STATS =
+     _getenv_bool("CLIMA_COLLECT_KERNEL_STATS"; default = false)
+ const MAX_WAVES = Ref{Int}(16)
+ const DSS_MAX_THREADS = Ref{Int}(256)
++const AUTO_REGISTER_CAP = Ref{Bool}(true)
++const AUTO_REGISTER_CAP_MAX_SHED = Ref{Int}(12)
++const AUTO_REGISTER_CAP_MAX_WARPS = Ref{Int}(16)
++const AUTO_REGISTER_CAP_LOCAL_GROWTH_PCT = Ref{Int}(25)
++const AUTO_REGISTER_CAP_LOCAL_SLACK = Ref{Int}(32)
++const AUTO_REGISTER_CAP_EXEMPT = Ref{Vector{String}}(String[])
+ 
+ # Always reload when module is imported so precompilation doesn't make it "stick"
+ function __init__()
+@@ -488,9 +533,31 @@ function __init__()
+     # 1024 is CUDA's threads-per-block limit; this cap feeds block sizes
+     # directly, so a larger value would fail at the first kernel launch.
+     DSS_MAX_THREADS[] = _getenv_int("CLIMA_DSS_MAX_THREADS", 256; max = 1024)
++    # On by default. A census over the coupled AMIP model capped 5 of 690
++    # kernel specializations, leaving the other 685 compiling as they did
++    # before, and the five are 2.9% of device time; set
++    # CLIMA_AUTO_REGISTER_CAP=false to compile as if this were not here.
++    AUTO_REGISTER_CAP[] =
++        _getenv_bool("CLIMA_AUTO_REGISTER_CAP"; default = true)
++    # The same census found five kernels within 12 registers of a band edge
++    # whose capped local frame stays inside the budget below, against three
++    # within 8, and the two that 12 adds are 7.7% of device time.
++    AUTO_REGISTER_CAP_MAX_SHED[] =
++        _getenv_int("CLIMA_AUTO_REGISTER_CAP_MAX_SHED", 12; min = 0)
++    AUTO_REGISTER_CAP_MAX_WARPS[] =
++        _getenv_int("CLIMA_AUTO_REGISTER_CAP_MAX_WARPS", 16; min = 0)
++    AUTO_REGISTER_CAP_EXEMPT[] = filter(
++        !isempty,
++        strip.(split(get(ENV, "CLIMA_AUTO_REGISTER_CAP_EXEMPT", ""), ",")),
++    )
++    AUTO_REGISTER_CAP_LOCAL_GROWTH_PCT[] =
++        _getenv_int("CLIMA_AUTO_REGISTER_CAP_LOCAL_GROWTH_PCT", 25; min = 0)
++    AUTO_REGISTER_CAP_LOCAL_SLACK[] =
++        _getenv_int("CLIMA_AUTO_REGISTER_CAP_LOCAL_SLACK", 32; min = 0)
+ end
+ 
+ name_kernels_from_stack_trace() = NAME_KERNELS_FROM_STACK_TRACE[]
++auto_register_cap() = AUTO_REGISTER_CAP[]
+ 
+ # Modules to ignore when constructing kernel names from stack traces
+ const IGNORE_MODULES = (
+@@ -582,6 +649,127 @@ else
+     )
+ end
+ 
++# What a kernel compiled, what capping it at its band edge compiled, and which
++# of the two was launched. One record per kernel specialization, so a policy
++# that costs time somewhere is attributable to the kernel it fired on.
++const AutoCapDecision = @NamedTuple{
++    cap::Union{Int, Nothing},
++    reason::Symbol,
++    name::Union{String, Nothing},
++    regs::Int,
++    warps::Int,
++    local_bytes::Int,
++    edge::Union{Int, Nothing},
++    local_budget::Int,
++    capped_regs::Int,
++    capped_local::Int,
++    capped_warps::Int,
++}
++const AUTO_CAP_DECISIONS = Dict{Tuple{Type, Type}, AutoCapDecision}()
++const AUTO_CAP_DECISIONS_LOCK = ReentrantLock()
++
++"""
++    auto_cap_decisions()
++
++Every automatic register-cap decision this process has made (see
++`CLIMA_AUTO_REGISTER_CAP`), keyed by the kernel function's type and the tuple
++type of its arguments. Each record carries the registers and local frame that
++the kernel compiled to, the band edge considered, the warps per multiprocessor
++each allows, and `cap`, which is the edge when the kernel was launched capped
++and `nothing` when it was not; `reason` says which test decided it. `name` is
++the kernel's name when `CLIMA_NAME_CUDA_KERNELS_FROM_STACK_TRACE` is set, which
++is what makes a decision attributable to a call site.
++"""
++auto_cap_decisions() = @lock AUTO_CAP_DECISIONS_LOCK copy(AUTO_CAP_DECISIONS)
++
++# The cap to compile a kernel with when its caller named none: the band edge
++# below the registers it compiles to, or nothing to leave it alone.
++#
++# A kernel's register count sets its launch geometry (see
++# uncached_launch_configuration), and registers are allocated in granules, so a
++# kernel that compiles a few registers past a band edge loses a fifth to a
++# quarter of its resident warps -- `ptxas` optimizes instructions against a
++# budget nobody gave it, and has no reason to stop at the edge.
++#
++# What a cap costs is spill, which cannot be predicted from the source but can
++# be read off a second compile, so this decides rather than predicts: cap only
++# when the kernel is short of residency, the edge is close, the request is
++# honored, it buys warps, and the local frame grows by less than the budget.
++# Capping one kernel here from 255 registers to 64 bought four times the
++# occupancy, grew its spill by 343x and cost 5.5% of wall clock; the same kernel
++# capped to 128 gained 0.4%. The budget has an absolute floor because most
++# kernels compile with no local frame at all, where any spill at all is an
++# infinite relative growth.
++#
++# The residency test is what keeps the rest honest. Occupancy has sharply
++# diminishing returns and the evidence for trading spill for it covers one step,
++# from 12 warps to 16 on the hot microphysics kernel; against a 64-warp ceiling
++# a policy that ignores residency treats nearly every kernel as register-limited.
++# A kernel already holding 20 or more warps is not starved the way that one was,
++# so capping it spends spill on latency hiding it already has.
++#
++# None of these tests is sound in general, and the reason is that spill is a
++# proxy rather than the mechanism: ptxas can also meet a tighter budget by
++# rematerializing values instead of spilling them, which costs instructions and
++# is invisible to every measurement here. A ClimaLand `turbulent_fluxes` kernel
++# regressed 21% while spilling only 44 bytes. `CLIMA_AUTO_REGISTER_CAP_EXEMPT`
++# is the escape hatch for a kernel this gets wrong, and it matches on the kernel
++# name, so it needs `CLIMA_NAME_CUDA_KERNELS_FROM_STACK_TRACE` set as well.
++#
++# Decided once per specialization and cached: the first launch of a kernel
++# compiles twice, every later launch compiles once, as it does with no policy.
++function auto_register_cap_for(call, name, key::Tuple{Type, Type})
++    decided = @lock AUTO_CAP_DECISIONS_LOCK get(AUTO_CAP_DECISIONS, key, nothing)
++    isnothing(decided) || return decided.cap
++    plain = compile_kernel(call, name)
++    # Not a kernel: the bytes of a buffer past its shared memory level, which
++    # the caller handles by relaunching at the next level (see launch_slice_loop).
++    plain isa CUDA.HostKernel || return nothing
++    regs = Int(CUDA.registers(plain))
++    local_bytes = _memory_bytes(CUDA.memory(plain), :local)
++    warps = max_warps_per_sm_by_regs(regs)
++    edge = band_edge_below(regs)
++    local_budget = max(
++        fld(local_bytes * (100 + AUTO_REGISTER_CAP_LOCAL_GROWTH_PCT[]), 100),
++        local_bytes + AUTO_REGISTER_CAP_LOCAL_SLACK[],
++    )
++    (capped_regs, capped_local, capped_warps) = (-1, -1, -1)
++    reason = :capped
++    if !isnothing(name) &&
++       any(p -> occursin(p, name), AUTO_REGISTER_CAP_EXEMPT[])
++        reason = :exempt
++    elseif warps > AUTO_REGISTER_CAP_MAX_WARPS[]
++        reason = :already_resident
++    elseif isnothing(edge)
++        reason = :no_band_below
++    elseif regs - edge > AUTO_REGISTER_CAP_MAX_SHED[]
++        reason = :edge_too_far
++    else
++        capped = compile_kernel(call, name; maxregs = edge)
++        if !(capped isa CUDA.HostKernel)
++            reason = :capped_compile_failed
++        else
++            capped_regs = Int(CUDA.registers(capped))
++            capped_local = _memory_bytes(CUDA.memory(capped), :local)
++            capped_warps = max_warps_per_sm_by_regs(capped_regs)
++            if capped_regs > edge
++                reason = :cap_not_honored
++            elseif capped_warps <= warps
++                reason = :buys_no_warps
++            elseif capped_local > local_budget
++                reason = :spill_over_budget
++            end
++        end
++    end
++    cap = reason === :capped ? edge : nothing
++    decision = AutoCapDecision((
++        cap, reason, name, regs, warps, local_bytes, edge, local_budget,
++        capped_regs, capped_local, capped_warps,
++    ))
++    @lock AUTO_CAP_DECISIONS_LOCK AUTO_CAP_DECISIONS[key] = decision
++    return cap
++end
++
+ """
+     auto_launch!(f!, args; [nitems], [config], [threads_s], [blocks_s], [shmem])
+ 
+@@ -685,6 +873,14 @@ launched, and the bytes it needs are returned instead (see `launch_slice_loop`).
+ 
+     # Alternative to CUDA.@cuda that passes the kernel to launch_configuration.
+     call = converted_kernel_call(f!, args)
++    # A caller that named a cap keeps it, in both directions: a count is a call
++    # site that knows its kernel's band, and `:none` is one that knows a cap
++    # costs it (see register_cap).
++    if maxregs === :none
++        maxregs = nothing
++    elseif auto_register_cap() && isnothing(maxregs)
++        maxregs = auto_register_cap_for(call, kernel_name, (F!, typeof(args)))
++    end
+     kernel = compile_kernel(call, kernel_name; maxregs)
+     kernel isa CUDA.HostKernel || return kernel # the bytes of a buffer beyond the level
+     if !isnothing(config)
+diff --git a/ClimaCore.jl/ext/cuda/scopes.jl b/ClimaCore.jl-mod/ext/cuda/scopes.jl
+index 388cb57..2053635 100644
+--- a/ClimaCore.jl/ext/cuda/scopes.jl
++++ b/ClimaCore.jl-mod/ext/cuda/scopes.jl
+@@ -186,11 +186,11 @@ Operations that require dynamically-sized array allocations are not supported.
+ const ThisWarp = ThisSubBlock{THREADS_PER_WARP}
+ 
+ # Registers per thread that the kernel of a slice loop with the given subscope is compiled
+-# with, at a register cap of DataLayouts.foreach_slice (see maxregs): nothing at :none and
+-# at :auto, which leaves the count to ptxas, and the given count otherwise, under which
+-# ptxas spills what does not fit to local memory. No cap is the default, since a cap that
+-# suits one body (more blocks resident) pessimizes another (spills), so it is chosen per loop.
+-register_cap(::Val{:none}, _) = nothing
++# with, at a register cap of DataLayouts.foreach_slice (see maxregs): the given count, under
++# which ptxas spills what does not fit to local memory; nothing at :auto, which hands the
++# choice to the automatic cap (see auto_register_cap_for); and :none to compile with no cap,
++# which is what a loop body that a cap pessimizes asks for.
++register_cap(::Val{:none}, _) = :none
+ register_cap(::Val{:auto}, _) = nothing
+ register_cap(::Val{R}, _) where {R} = Int(R)
+ 
+diff --git a/ClimaCore.jl/src/DataLayouts/loops.jl b/ClimaCore.jl-mod/src/DataLayouts/loops.jl
+index f965f49..f55c282 100644
+--- a/ClimaCore.jl/src/DataLayouts/loops.jl
++++ b/ClimaCore.jl-mod/src/DataLayouts/loops.jl
+@@ -353,7 +353,10 @@ On GPUs, `maxregs` caps the registers per thread of the kernel of a loop, so tha
+ its blocks can be resident on a multiprocessor. This keyword is experimental, and may
+ change in future:
+ 
+-  - `Val(:auto)` (the default) and `Val(:none)`: no cap, leaving the count to the compiler.
++  - `Val(:auto)` (the default): a cap chosen per kernel, at the edge of the occupancy band
++    the kernel compiles into when capping it there is cheap, and no cap otherwise. Set
++    `CLIMA_AUTO_REGISTER_CAP=false` to leave every count to the compiler.
++  - `Val(:none)`: no cap for this loop, whatever that setting says.
+   - `Val(n)`: `n` registers per thread, for every kind of slice.
+ 
+ Values that do not fit under the cap are spilled to local memory, so a cap suits some loop
+diff --git a/ClimaCore.jl/test/Operators/gpu_shared_memory_levels.jl b/ClimaCore.jl-mod/test/Operators/gpu_shared_memory_levels.jl
+index 2682a1b..3f082a4 100644
+--- a/ClimaCore.jl/test/Operators/gpu_shared_memory_levels.jl
++++ b/ClimaCore.jl-mod/test/Operators/gpu_shared_memory_levels.jl
+@@ -500,27 +500,37 @@ end
+ end
+ 
+ @testset "register caps of foreach_slice" begin
+-    # No cap by default, for every kind of slice; the cap tested below is the count that
+-    # keeps half of a multiprocessor's threads resident (64 on an A100).
++    # The automatic cap decides by default and Val(:none) asks for no cap, for every kind of
++    # slice; the cap tested below is the count that keeps half of a multiprocessor's threads
++    # resident (64 on an A100).
+     attrs = CUDA_EXT.device_attributes()
+     subblock = CUDA_EXT.ThisWarp()
+     thread = DataLayouts.ThisThread()
+     cap = fld(attrs.max_regs_per_sm ÷ (attrs.max_threads_per_sm ÷ 2), 8) * 8
+     (attrs.max_regs_per_sm, attrs.max_threads_per_sm) == (65536, 2048) && @test cap == 64
+-    for level in (:auto, :none), scope in (subblock, thread)
+-        @test isnothing(CUDA_EXT.register_cap(Val(level), scope))
++    for scope in (subblock, thread)
++        @test isnothing(CUDA_EXT.register_cap(Val(:auto), scope))
++        @test CUDA_EXT.register_cap(Val(:none), scope) === :none
+     end
+     @test CUDA_EXT.register_cap(Val(40), subblock) == 40
+     @test CUDA_EXT.register_cap(Val(40), thread) == 40
+ 
+-    # Registers per thread of the one kernel that f launches.
++    # Registers per thread of the one kernel that f launches, with the automatic cap off so
++    # that the default is no cap (the automatic cap is tested in gpu/auto_register_cap.jl).
+     registers(f) = CUDA.registers(only(TU.recorded_kernels(f)))
+     function run_heavy(; kwargs...)
+-        regs = registers(
+-            () ->
+-                DataLayouts.foreach_column(heavy_body!, GPU.o, GPU.x, GPU.y; kwargs...),
+-        )
+-        return (regs, Array(parent(GPU.o)))
++        auto = CUDA_EXT.AUTO_REGISTER_CAP[]
++        CUDA_EXT.AUTO_REGISTER_CAP[] = false
++        try
++            regs = registers(
++                () -> DataLayouts.foreach_column(
++                    heavy_body!, GPU.o, GPU.x, GPU.y; kwargs...,
++                ),
++            )
++            return (regs, Array(parent(GPU.o)))
++        finally
++            CUDA_EXT.AUTO_REGISTER_CAP[] = auto
++        end
+     end
+     DataLayouts.foreach_column(heavy_body!, CPU.o, CPU.x, CPU.y)
+     reference = parent(CPU.o)
+diff --git a/ClimaCore.jl-mod/test/gpu/auto_register_cap.jl b/ClimaCore.jl-mod/test/gpu/auto_register_cap.jl
+new file mode 100644
+index 0000000..e1948f0
+--- /dev/null
++++ b/ClimaCore.jl-mod/test/gpu/auto_register_cap.jl
+@@ -0,0 +1,314 @@
++using ClimaCore
++using ClimaCore.CommonSpaces
++import ClimaComms
++import ClimaCore: DataLayouts, Fields
++using Test
++ClimaComms.@import_required_backends
++
++const ext = Base.get_extension(ClimaCore, :ClimaCoreCUDAExt)
++@assert !isnothing(ext) # cuda must be loaded to test this extension
++
++# An A100's occupancy-relevant attributes, so the band arithmetic is checked
++# against known hardware wherever these tests run.
++const A100 = (;
++    threads_per_warp = 32,
++    max_threads_per_sm = 2048,
++    max_regs_per_sm = 65536,
++    regs_per_allocation = 256,
++    max_regs_per_thread = 256,
++    schedulers_per_sm = 4,
++)
++
++@testset "resident warps from a register count" begin
++    warps(r) = ext.max_warps_per_sm_by_regs(r, A100)
++    @test warps(0) == 64 # no registers, so every warp the hardware holds
++    @test warps(1) == 64
++    @test warps(256) == 8
++    @test warps(257) == 0 # past the per-thread limit, nothing can be resident
++    # Spending registers never buys warps
++    @test all(warps(r + 1) <= warps(r) for r in 0:256)
++    # Where an A100's bands end. A cap anywhere else spends registers and buys
++    # no warps, so these are the only counts worth asking for.
++    @test [r for r in 1:256 if warps(r + 1) < warps(r)] ==
++          [32, 40, 48, 56, 64, 72, 80, 96, 128, 168, 256]
++end
++
++@testset "the band edge below a register count" begin
++    warps(r) = ext.max_warps_per_sm_by_regs(r, A100)
++    edge(r) = ext.band_edge_below(r, A100)
++    # The counts the policy capped over a coupled AMIP run, and the edge each
++    # was capped to: a microphysics cache kernel at 136 registers, two more at
++    # 108, and two land surface kernels at 104 and 103.
++    @test edge(136) == 128
++    @test edge(108) == 96
++    @test edge(104) == 96
++    @test edge(103) == 96
++    # Inside the widest band there is nothing below to ask for
++    @test isnothing(edge(1))
++    @test isnothing(edge(32))
++    # An edge buys warps, and nothing between it and the count does
++    for r in 33:256
++        e = edge(r)
++        @test !isnothing(e)
++        @test warps(e) > warps(r)
++        @test all(warps(k) == warps(r) for k in (e + 1):r)
++    end
++end
++
++# The shape the policy fires on in the coupled model: a pointwise broadcast over
++# the cell centers of an extruded cubed sphere, several fields in and one out.
++function amip_shaped_fields(::Type{FT}) where {FT}
++    space = ExtrudedCubedSphereSpace(
++        FT;
++        z_elem = 10,
++        z_min = 0,
++        z_max = 1,
++        radius = 10,
++        h_elem = 4,
++        n_quad_points = 4,
++        staggering = CellCenter(),
++    )
++    ρ = fill(FT(1.2), space)
++    return (; dest = similar(ρ), ρ, θ = fill(FT(290), space), q = fill(FT(0.01), space))
++end
++
++# Register pressure in the shape of a microphysics closure: N independent
++# partial results, all live at once because they are consumed in reverse, so
++# none can be folded away. N is what moves the kernel's register count.
++@inline function heavy_closure(ρ, θ, q, ::Val{N}) where {N}
++    terms = ntuple(i -> muladd(θ, ρ^i, q / (i + one(q))), Val(N))
++    s = zero(θ)
++    @inbounds for i in 1:N
++        s = muladd(terms[i], sqrt(abs(terms[N - i + 1])), s)
++    end
++    return s
++end
++
++# One function per level rather than a Val argument, so each is its own kernel
++# specialization and the policy decides about it separately.
++heavy_8(ρ, θ, q) = heavy_closure(ρ, θ, q, Val(8))
++heavy_16(ρ, θ, q) = heavy_closure(ρ, θ, q, Val(16))
++heavy_24(ρ, θ, q) = heavy_closure(ρ, θ, q, Val(24))
++heavy_32(ρ, θ, q) = heavy_closure(ρ, θ, q, Val(32))
++const HEAVY = (heavy_8, heavy_16, heavy_24, heavy_32)
++
++# The policy's settings are process-global and read on every launch, so a case
++# that changes them restores them, and the decisions, on its way out.
++const POLICY_REFS = (;
++    on = ext.AUTO_REGISTER_CAP,
++    max_shed = ext.AUTO_REGISTER_CAP_MAX_SHED,
++    max_warps = ext.AUTO_REGISTER_CAP_MAX_WARPS,
++    growth_pct = ext.AUTO_REGISTER_CAP_LOCAL_GROWTH_PCT,
++    slack = ext.AUTO_REGISTER_CAP_LOCAL_SLACK,
++    exempt = ext.AUTO_REGISTER_CAP_EXEMPT,
++    named = ext.NAME_KERNELS_FROM_STACK_TRACE,
++)
++
++function with_policy(body; kwargs...)
++    saved = map(ref -> ref[], POLICY_REFS)
++    for (name, value) in pairs(kwargs)
++        POLICY_REFS[name][] = value
++    end
++    empty!(ext.AUTO_CAP_DECISIONS)
++    try
++        return body()
++    finally
++        for (name, value) in pairs(saved)
++            POLICY_REFS[name][] = value
++        end
++        empty!(ext.AUTO_CAP_DECISIONS)
++    end
++end
++
++# Decide about one broadcast and nothing else: everything is warm after the
++# first launch, so clearing the decisions and launching again re-decides the
++# one kernel under test.
++function decisions_for(launch!)
++    launch!()
++    empty!(ext.AUTO_CAP_DECISIONS)
++    launch!()
++    return collect(values(ext.auto_cap_decisions()))
++end
++
++# What a decision has to satisfy whatever it decided, so that a cap is never
++# asked for on terms the policy does not claim to meet.
++function check_decision(d)
++    @test d.warps == ext.max_warps_per_sm_by_regs(d.regs)
++    @test (d.reason === :capped) == !isnothing(d.cap)
++    isnothing(d.cap) && return
++    @test d.cap == d.edge
++    @test d.capped_regs <= d.cap # the cap was honored
++    @test d.capped_warps > d.warps # and bought warps
++    @test d.capped_local <= d.local_budget # without spilling past the budget
++    @test d.regs - d.edge <= POLICY_REFS.max_shed[]
++    @test d.warps <= POLICY_REFS.max_warps[]
++end
++
++@testset "a register-heavy broadcast is capped at its band edge" begin
++    fields = amip_shaped_fields(Float32)
++    # Filters wide open, so every kernel with a band below it is a candidate and
++    # the compiler decides the rest. The sweep is over register pressure: which
++    # level lands past an edge depends on the toolchain, so the test asks that
++    # one of them does, and that each decision is self-consistent either way.
++    with_policy(
++        on = true,
++        max_warps = 64,
++        max_shed = 256,
++        growth_pct = 1000,
++        slack = 4096,
++    ) do
++        capped = falses(length(HEAVY))
++        for (i, heavy) in enumerate(HEAVY)
++            ds = decisions_for() do
++                @. fields.dest = heavy(fields.ρ, fields.θ, fields.q)
++            end
++            @test !isempty(ds)
++            for d in ds
++                check_decision(d)
++                capped[i] |= d.reason === :capped
++            end
++        end
++        @test any(capped)
++    end
++end
++
++@testset "a capped kernel computes what an uncapped one does" begin
++    fields = amip_shaped_fields(Float32)
++    launch!() = @. fields.dest = heavy_32(fields.ρ, fields.θ, fields.q)
++    uncapped = with_policy(on = false) do
++        launch!()
++        @test isempty(ext.auto_cap_decisions()) # nothing is decided when off
++        Array(parent(fields.dest))
++    end
++    with_policy(
++        on = true,
++        max_warps = 64,
++        max_shed = 256,
++        growth_pct = 1000,
++        slack = 4096,
++    ) do
++        launch!()
++        # A register cap changes the schedule, not the arithmetic
++        @test Array(parent(fields.dest)) == uncapped
++    end
++end
++
++@testset "the filters decline the kernels they are for" begin
++    fields = amip_shaped_fields(Float32)
++    # A kernel already holding more warps than the threshold is not starved the
++    # way the capped ones are, so it is left alone at its default threshold.
++    with_policy(on = true, max_warps = 16) do
++        ds = decisions_for() do
++            @. fields.dest = fields.ρ + 1
++        end
++        @test length(ds) == 1
++        d = only(ds)
++        @test d.reason === :already_resident
++        @test isnothing(d.cap)
++        @test d.warps > 16
++        check_decision(d)
++    end
++    # An edge further away than the shed is not asked for, however starved the
++    # kernel is: a cap that far below costs more spill than it buys warps.
++    with_policy(on = true, max_warps = 64, max_shed = 0) do
++        for heavy in HEAVY
++            ds = decisions_for() do
++                @. fields.dest = heavy(fields.ρ, fields.θ, fields.q)
++            end
++            for d in ds
++                @test d.reason in (:edge_too_far, :no_band_below)
++                @test isnothing(d.cap)
++                check_decision(d)
++            end
++        end
++    end
++    # A local frame that may not grow at all rejects every cap that spills
++    with_policy(
++        on = true,
++        max_warps = 64,
++        max_shed = 256,
++        growth_pct = 0,
++        slack = 0,
++    ) do
++        for heavy in HEAVY
++            ds = decisions_for() do
++                @. fields.dest = heavy(fields.ρ, fields.θ, fields.q)
++            end
++            for d in ds
++                @test d.local_budget == d.local_bytes
++                if d.reason === :capped
++                    @test d.capped_local <= d.local_bytes
++                end
++                check_decision(d)
++            end
++        end
++    end
++end
++
++@testset "a kernel can be exempted by name" begin
++    fields = amip_shaped_fields(Float32)
++    settings = (;
++        on = true,
++        max_warps = 64,
++        max_shed = 256,
++        growth_pct = 1000,
++        slack = 4096,
++        named = true,
++    )
++    # The exempt list matches on the kernel's name, so it needs the names on
++    name = with_policy(; settings...) do
++        ds = decisions_for() do
++            @. fields.dest = heavy_32(fields.ρ, fields.θ, fields.q)
++        end
++        d = only(ds)
++        @test !isnothing(d.name)
++        # A kernel is named after the call site that launched it, which for a
++        # broadcast is this file and the line it is written on
++        @test occursin("auto_register_cap", d.name)
++        d.name
++    end
++    with_policy(; settings..., exempt = [name]) do
++        ds = decisions_for() do
++            @. fields.dest = heavy_32(fields.ρ, fields.θ, fields.q)
++        end
++        d = only(ds)
++        @test d.reason === :exempt
++        @test isnothing(d.cap)
++    end
++end
++
++@testset "a loop that names its own cap keeps it" begin
++    fields = amip_shaped_fields(Float32)
++    (dest, ρ) = map(Fields.field_values, (fields.dest, fields.ρ))
++    with_policy(
++        on = true,
++        max_warps = 64,
++        max_shed = 256,
++        growth_pct = 1000,
++        slack = 4096,
++    ) do
++        # A count, and :none, are both call sites that know their kernel, so
++        # neither is a question for the policy
++        for cap in (Val(128), Val(:none))
++            empty!(ext.AUTO_CAP_DECISIONS)
++            DataLayouts.foreach_point(dest, ρ; maxregs = cap) do dest_point, ρ_point
++                @inbounds dest_point[] = ρ_point[] + 1
++            end
++            @test isempty(ext.auto_cap_decisions())
++        end
++        @test Array(parent(fields.dest)) == Array(parent(fields.ρ)) .+ 1
++    end
++end
++
++@testset "a specialization is decided once" begin
++    fields = amip_shaped_fields(Float32)
++    with_policy(on = true, max_warps = 64, max_shed = 256) do
++        launch!() = @. fields.dest = heavy_24(fields.ρ, fields.θ, fields.q)
++        launch!()
++        decided = ext.auto_cap_decisions()
++        @test !isempty(decided)
++        launch!()
++        # The second launch reuses the decision rather than compiling twice again
++        @test ext.auto_cap_decisions() == decided
++    end
++end
+diff --git a/ClimaCore.jl/test/runtests.jl b/ClimaCore.jl-mod/test/runtests.jl
+index a29d1b2..4e70715 100644
+--- a/ClimaCore.jl/test/runtests.jl
++++ b/ClimaCore.jl-mod/test/runtests.jl
+@@ -201,6 +201,7 @@ unit_tests = [
+     UnitTest("GPU - cuda"                               ,"gpu/cuda.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
+     UnitTest("GPU - compiler stress regression"         ,"gpu/compiler_stress_regression.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
+     UnitTest("GPU - kernel renaming"                    ,"gpu/kernel_renaming.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
++    UnitTest("GPU - automatic register cap"             ,"gpu/auto_register_cap.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
+     UnitTest("GPU - data"                               ,"DataLayouts/gpu_cuda.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
+     UnitTest("DataLayouts - CUDA threadblocks"          ,"DataLayouts/gpu_cuda_threadblocks.jl"; meta = :gpu_only, tier = :gpu, subsystem = :datalayouts),
+     UnitTest("Spaces - CUDA extruded spaces"            ,"Spaces/extruded_cuda.jl"; meta = :gpu_only, tier = :gpu, subsystem = :spaces),
