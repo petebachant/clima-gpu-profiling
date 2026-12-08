@@ -817,6 +817,14 @@ pipeline:
       environment: py
       # CliMA/ClimaAtmos.jl#4993 against its merge-base: throughput, stability
       # and accuracy, with the extra AMIP runs the comparison needs.
+    auto-cap-on-main:
+      kind: markdown
+      target_path: docs/experiments/auto-cap-on-main.md
+      environment: py
+      # CliMA/ClimaCore.jl#2720 re-priced on the 2026-12-08 stack, where
+      # upstream had rewritten most of its targets and moved to 16-wave
+      # launches. Reads the standing nsys and AMIP pairs, so freeze it on main
+      # once it is tagged.
     order-and-cap:
       kind: markdown
       target_path: docs/experiments/order-and-cap.md

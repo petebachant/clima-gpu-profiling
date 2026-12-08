@@ -1227,6 +1227,60 @@ stages:
           persist: false
     desc: Automatically generated from the 'lie-split/values' stage in
       calkit.yaml. Changes made here will be overwritten.
+  auto-cap-on-main/census:
+    cmd: calkit scheduler batch --name auto-cap-on-main/census --environment
+      clima --dep scripts/census-auto-register-cap.jl --dep
+      scripts/run-julia-script.sh --dep ClimaCore.jl-mod/src --dep
+      ClimaCore.jl-mod/ext --dep ClimaAtmos.jl-mod/src --dep RRTMGP.jl-mod/src
+      --dep ClimaCoupler.jl-mod/src --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml --dep
+      ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl --dep
+      ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
+      --dep .calkit/env-locks/clima --out
+      results/experiments/auto-cap-on-main/census.toml --option --gpus=1
+      --option --time=90 --
+      .calkit/markdown/docs/experiments/auto-cap-on-main.md/census.sh
+    deps:
+      - .calkit/markdown/docs/experiments/auto-cap-on-main.md/census.sh
+      - scripts/census-auto-register-cap.jl
+      - scripts/run-julia-script.sh
+      - ClimaCore.jl-mod/src
+      - ClimaCore.jl-mod/ext
+      - ClimaAtmos.jl-mod/src
+      - RRTMGP.jl-mod/src
+      - ClimaCoupler.jl-mod/src
+      - ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl
+      - ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
+      - .calkit/env-locks/clima
+    outs:
+      - results/experiments/auto-cap-on-main/census.toml:
+          cache: false
+          persist: true
+      - .calkit/scheduler/logs/auto-cap-on-main/census.out:
+          cache: false
+          persist: true
+    desc: Automatically generated from the 'auto-cap-on-main/census' stage in
+      calkit.yaml. Changes made here will be overwritten.
+  auto-cap-on-main/values:
+    cmd: calkit xenv -n py --no-check -- python
+      .calkit/markdown/docs/experiments/auto-cap-on-main.md/values.py
+    deps:
+      - .calkit/markdown/docs/experiments/auto-cap-on-main.md/values.py
+      - results/experiments/auto-cap-on-main/census.toml
+      - results/nsys/baseline.sqlite
+      - results/nsys/mod.sqlite
+      - results/summary.json
+      - results/null-census.json
+      - results/amip-answer-diff.json
+      - results/treatment.json
+      - .calkit/env-locks/py
+    outs:
+      - results/docs/auto-cap-on-main.json:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'auto-cap-on-main/values' stage in
+      calkit.yaml. Changes made here will be overwritten.
   order-and-cap/values:
     cmd: calkit xenv -n py --no-check -- python
       .calkit/markdown/docs/experiments/order-and-cap.md/values.py
