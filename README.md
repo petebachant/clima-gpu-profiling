@@ -6,13 +6,13 @@ Finding and removing GPU bottlenecks in a CliMA AMIP simulation, with every numb
 
 <!-- calkit values path=results/docs/readme.json -->
 
-The hottest kernel is <!-- calkit value key=bottleneck.display -->`set_environment_1m_tendency` at line 1391<!-- /calkit value -->, at <!-- calkit value key=bottleneck.pct_of_device format="{:.2f}" -->9.78<!-- /calkit value -->% of device time in the treated arm and <!-- calkit value key=bottleneck.ratio_to_runner_up format="{:.2f}" -->1.51<!-- /calkit value -->x the runner-up, compiled at <!-- calkit value key=bottleneck.registers -->96<!-- /calkit value --> registers per thread.
+The hottest kernel is <!-- calkit value key=bottleneck.display -->`field_matrix_solve` at line 185<!-- /calkit value -->, at <!-- calkit value key=bottleneck.pct_of_device format="{:.2f}" -->18.63<!-- /calkit value -->% of device time in the treated arm and <!-- calkit value key=bottleneck.ratio_to_runner_up format="{:.2f}" -->1.82<!-- /calkit value -->x the runner-up, compiled at <!-- calkit value key=bottleneck.registers -->80<!-- /calkit value --> registers per thread.
 
 This page carries no end-to-end SYPD figure *of its own*. The only locally measured one comes through `summarize`, which is downstream of the frozen `step-breakdown` pair, so putting it here would freeze the front page; the official number is the pipeline's, reported per pass.
 What it does carry is upstream's, which costs nothing to read.
 
 **What main's own number is doing.** CliMA's `climaatmos-end-to-end-performance` pipeline runs the flagship AMIP on every push to `main`, so main's speed is measured several times a day whether or not this project spends a GPU hour.
-`upstream-baseline` harvests it: <!-- calkit value key=upstream.moved_headline -->Main is **27.76% slower** than when this project's baseline pair was recorded: build 955 at 0.2253 SYPD on 2026-12-08, against build 622 at 0.3119 SYPD on 2026-11-24.<!-- /calkit value -->
+`upstream-baseline` harvests it: <!-- calkit value key=upstream.moved_headline -->Main is **0.11% faster** than when this project's baseline pair was recorded: build 1025 at 0.3122 SYPD on 2026-12-11, against build 622 at 0.3119 SYPD on 2026-11-24.<!-- /calkit value -->
 That is a staleness sentinel and not half of a comparison: the lane runs at dt = <!-- calkit value key=upstream.dt -->30.0<!-- /calkit value --> s against this project's 120 s, so pairing the two figures would measure the timestep rather than any treatment.
 The timestep is derived rather than assumed — the lane publishes SYPD and walltime per step, and `dt = sypd * 365.25 * walltime_per_step` recovers it — so a configuration change upstream surfaces as that number moving instead of as a silent re-baseline.
 

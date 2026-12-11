@@ -5,16 +5,16 @@
   ],
   "artifacts": {
     "output/gpu_amip_progedmf_1M_land_he16/artifacts/sypd.txt": {
-      "bytes": 20,
+      "bytes": 19,
       "cached_as": "results/upstream-baseline/sypd.txt",
-      "sha256": "c74524d4f77adb6a4ea60f0cf8494851cec3095a76894feacbbfb03240a8e200",
-      "value": 0.22529938659765472
+      "sha256": "3b8edddc2745467929712b8cbcfc9195ef47cb0b3f2db09aeb180fe19b0b134d",
+      "value": 0.3122438088856283
     },
     "output/gpu_amip_progedmf_1M_land_he16/artifacts/walltime_per_step.txt": {
       "bytes": 11,
       "cached_as": "results/upstream-baseline/walltime_per_step.txt",
-      "sha256": "82da1280f50260b8e368b3cf354df14bdfd10001e966bb8b7ff15aed55e5243a",
-      "value": 0.36456168
+      "sha256": "23e96ace6a77430869f572d2914b851baad61e1d592cd6e95f2c4fb1a8984595",
+      "value": 0.26304933
     }
   },
   "artifacts_available": 9,
@@ -22,7 +22,7 @@
   "branch": "main",
   "build": {
     "branch": "main",
-    "commit": "ce5e1919cc39e3dabb520cf839fb7406a2c4cd9f",
+    "commit": "50afed5bb3626d082a8e95c92400454ae232d984",
     "config": {
       "BENCHMARK_CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/benchmark_configs",
       "CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/nightly_configs"
@@ -31,21 +31,37 @@
       "COUPLER_COMMIT": "ff8318886e257c33b864b09c540f74f718ebcd58",
       "UPSTREAM_PACKAGES": "ClimaAtmos ClimaCore ClimaTimeSteppers Thermodynamics ClimaLand SurfaceFluxes RRTMGP"
     },
-    "finished_at": "2026-12-08T13:01:03.675Z",
+    "finished_at": "2026-12-11T01:10:44.382Z",
     "meta_data": {
-      "baseline_sypd": "0.22529938659765472",
-      "buildkite:git:commit": "commit ce5e1919cc39e3dabb520cf839fb7406a2c4cd9f\nAuthor:     ray-chew <chew@caltech.edu>\nAuthorDate: Tue Dec 8 11:55:19 2026 +0000\nCommit:     GitHub <noreply@github.com>\nCommitDate: Tue Dec 8 11:55:19 2026 +0000\n\n    OGW: match GFDL topo_drag (AM4), fix the preprocessing, and rebuild the raw_topo artifacts (#5016)\n    \n    * OGW: match GFDL topo_drag with the AM4 production settings; error on a flat surface\n    \n    Base flux, wind, density and N read in the first cell above the PBL-top cell (GFDL kpbl), one cell higher than before.\n    Saturated flux built on faces and held at tau_p up to the source cell's bottom face, so no breaking drag forms in the PBL; leftover flux at the top spread over the column by pressure.\n    Face wind along the drag: average the signed wind, then floor it.\n    Obstacle width keeps the sign of the wind curvature (samp = 2), so a jet can widen it as well as narrow it.\n    Blocked drag: weight = center pressure minus pressure at z_ref, wtsum = sum(dp * weight); PBL search limited to half the bottom-face pressure.\n    OGW compute allocates nothing per call.\n    Orographic drag with topography NoWarp raises an error; CI configs with OGW (gw_raw, EDMF GPU, bm_gravity_wave) use Earth topography with topo_smoothing; gw_res_2M drops OGW.\n    bm_gravity_wave updates both drags every step (dt_ogw = dt_nogw = 1 s) so the allocation budget measures them; limit 14_832 B (Earth topography adds the orog_inst diagnostic, +576 B).\n    \n    * OGW preprocessing: true cos(lat), periodic longitude, 7.5 km sampling, block means, Float64, build record\n    \n    East-west slopes use the true cos(lat) with a one-column step, as Garner's transform.f90; the tensor is zero poleward of 88 degrees, on the lat-lon grid and again on the model grid.\n    Longitude is periodic in the hmax window and the tensor gradients; the sampling stride divides the 21600 ETOPO longitudes.\n    Elevation sampled every 7.5 km or finer (ogw_topography_stride), not at a quarter of the smoothing window.\n    Tensor and hpos averaged over blocks of about one model grid spacing (latlon_block_size) before regridding, as GFDL remaps them conservatively; hpos regridded, then converted to hmax and hmin.\n    All lat-lon work in Float64; results take the model float type when regridded.\n    Each drag file carries a build record (OGW_PREPROCESSING_VERSION, h_elem, gamma, h_frac, alpha_smoothing, float types, elevation file); raw_topo refuses a missing record or a different version or h_elem and warns on different parameters.\n    write_computed_drag! moves into the helper so tests can call it.\n    \n    * OGW raw_topo artifacts rebuilt with the new preprocessing at smoothing fraction 1.0\n    \n    ogw_computed_drag_h4 to h60 rebuilt from this code with gamma 0.4, h_frac 0.1, alpha_smoothing 1.0 (the ClimaParams defaults; the old files used 0.15), each with its build record.\n    New git-tree-sha1, sha256 and url for all seven; lazy flags unchanged.\n    \n    * OGW tests: one file test_ogw.jl with a GFDL topo_drag reference test; plot scripts move to scripts/\n    \n    test_ogw.jl replaces test_ogw_unit, test_ogw_blocked_drag and test_ogw_tofd and runs in the parameterizations group.\n    GFDL reference test: 336 checks against single columns from GFDL's own Fortran topo_drag (data in test_ogw_gfdl_reference_data.jl).\n    Preprocessing tests with analytic mountains, a date-line shift, Float64 and the build record; one OGW step on an Earth-topography sphere with the new h4 artifact.\n    Config test: the NoWarp error for every OGW option, and the ClimaParams defaults match the shipped artifacts.\n    Plot-only scripts (Garner 2005 figures, 3D, base flux, artifact plots) move to scripts/; the four Buildkite steps that only ran them are replaced by one smoke step that builds an h_elem 30 drag file and plots it.\n    \n    * OGW docs and NEWS\n    \n    Docs page rewritten to match the code: preprocessing, PBL top, base flux, saturation profile, blocked drag, TOFD, limiter, semi-implicit application, build record, and a comparison with GFDL topo_drag.\n    NEWS: breaking NoWarp error, GFDL matching, preprocessing fixes, block means, artifact rebuild with the drag change from a 10-day h_elem 16 run.\n    \n    * Bump the reference counter to 493\n    \n    * OGW tests: run the Earth-topography sphere step as its own Buildkite step, for 15 model steps\n    \n    The Earth-sphere step moves from test_ogw.jl to test_ogw_earth_sphere.jl and out of the GitHub parameterizations group: it reads the full Earth elevation data for TOFD (peak memory about 12 GB, 12 minutes under coverage).\n    It now also runs the model for 15 steps with dt_ogw = dt and checks that the state and the drag stay finite, the drag stays within the limiter, and the imposed westerly is not reversed.\n    New Buildkite step runs it with 32 GB.\n    \n    * OGW: address Costa's review of the GFDL match\n    \n    gfdl_restart errors unless topography is Earth, with a config test\n    Docs: AM4 takes the PBL top from Lock and uses the 10 m wind in stable columns\n    Docs: list the polar east-west lean and the PBL top as known differences\n    NEWS: note the gfdl_restart error\n"
+      "baseline_sypd": "0.3122438088856283",
+      "buildkite:git:commit": "commit 50afed5bb3626d082a8e95c92400454ae232d984\nAuthor:     Dennis Yatunin <dyatun@gmail.com>\nAuthorDate: Thu Dec 10 22:49:34 2026 +0000\nCommit:     GitHub <noreply@github.com>\nCommitDate: Thu Dec 10 22:49:34 2026 +0000\n\n    Speed up flagship AMIP kernels [perf] (#5021)\n    \n    - Cap the registers per thread of the loops of the terminal velocities (48),\n      the environment SGS-quadrature microphysics (72), the covariance cache (32),\n      and the 1M updraft microphysics (64), so that more blocks reside on each\n      multiprocessor.\n    - Run the environment SGS-quadrature microphysics as a slab loop instead of a\n      point loop. Each warp then runs the points of one element at two levels.\n      These points take the same microphysics branches more often than the levels\n      of a column do.\n    - Skip the refreshes of the precipitation velocities and surface fluxes that\n      the explicit cache or the next cache_imp! overwrites before they are read.\n    - Evaluate the updraft sedimentation rate once per Newton iterate, in a\n      precomputed field that the residual and the Jacobian share.\n    - Evaluate the constants of the covariance, cloud fraction, and SGS moment\n      loops, the updraft constraints, the stage predictor of the updraft u\u2083 and \u03c1a,\n      and the SGS diffusive flux in their loop bodies instead of capturing them.\n    - Make the SGS options kernel constants. The cloud loops take whether the\n      closure is curvature-aware from the type of the cache. This also makes the\n      call of the 0M equilibrium condensate type-stable.\n    - Blend the cloud species of the SGS diffusive flux in separate statements.\n      Read the length of the covariant vertical basis vector from the stored\n      metric.\n    - Evaluate the normal density once per edge of the conditional node rule. Skip\n      the freezing split of nodes far from the freezing point.\n    - Skip the terminal velocities that are not used. Evaluate the SGS weight of\n      `specific` only where it is used, and once for all species of the environment\n      sedimentation.\n    - Evaluate the Clausius-Clapeyron slope of the covariance loop and each\n      exponential of the condensate expectations once. Skip the 1M relaxation times\n      of the cloud species flux blend when its timescales are constant.\n    - Let kernels fold \u03f5_numerics into a constant.\n    - Skip hyperdiffusion and its cache on column spaces. Its tendencies vanish\n      there. Its fused slab loops are also slow to compile for GPUs.\n    - Compare the column sums of the single-column and multi-column test up to\n      roundoff, since ClimaCore 1.0.9 and later can round them differently in each\n      layout on x86 CPUs.\n    \n    Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\n"
     },
-    "number": 955,
+    "number": 1025,
     "state": "passed",
     "toolchain": "climacommon/2026_11_06-1.13.3",
-    "web_url": "https://buildkite.com/clima/climaatmos-end-to-end-performance/builds/955"
+    "web_url": "https://buildkite.com/clima/climaatmos-end-to-end-performance/builds/1025"
   },
-  "fetched_at": "2026-12-08T19:44:51+00:00",
+  "fetched_at": "2026-12-11T20:32:15+00:00",
   "implied_timestep_s": 30.0,
   "pipeline": "climaatmos-end-to-end-performance",
   "requested_commit": null,
   "series": [
+    {
+      "commit": "50afed5bb",
+      "finished_at": "2026-12-11",
+      "number": 1025,
+      "state": "passed",
+      "sypd": 0.3122438088856283,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "9635988b0",
+      "finished_at": "2026-12-10",
+      "number": 1005,
+      "state": "passed",
+      "sypd": 0.2864443099175051,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
     {
       "commit": "ce5e1919c",
       "finished_at": "2026-12-08",
@@ -829,22 +845,6 @@
       "state": "passed",
       "sypd": 0.30225439886759764,
       "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "16be8c9ab",
-      "finished_at": "2026-10-26",
-      "number": 324,
-      "state": "passed",
-      "sypd": 0.30152683085268867,
-      "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "f027a307e",
-      "finished_at": "2026-10-26",
-      "number": 323,
-      "state": "passed",
-      "sypd": 0.3181599857700658,
-      "toolchain": "climacommon/2025_05_15"
     }
   ],
   "series_stats": {
@@ -858,11 +858,11 @@
       "toolchain": "climacommon/2026_11_06-1.13.3"
     },
     "current_toolchain_latest": {
-      "commit": "ce5e1919c",
-      "finished_at": "2026-12-08",
-      "number": 955,
+      "commit": "50afed5bb",
+      "finished_at": "2026-12-11",
+      "number": 1025,
       "state": "passed",
-      "sypd": 0.22529938659765472,
+      "sypd": 0.3122438088856283,
       "toolchain": "climacommon/2026_11_06-1.13.3"
     },
     "excluded_as_excursions": 13,
@@ -947,10 +947,10 @@
       }
     ],
     "median_sypd": 0.25788032971544483,
-    "moved_pct_on_current_toolchain": -5.15,
-    "moved_pct_since": -27.76,
+    "moved_pct_on_current_toolchain": 31.45,
+    "moved_pct_since": 0.11,
     "passed_in_series": 82,
-    "passed_on_current_toolchain": 48,
+    "passed_on_current_toolchain": 50,
     "reference_build": {
       "commit": "f11199042",
       "finished_at": "2026-11-24",

@@ -5,7 +5,7 @@ is identical in both arms; the list is complete either way, so nothing
 has to be inferred from a file's absence.
 
 - **ClimaAtmos.jl** --- identical in both arms, so no diff file.
-- **ClimaCore.jl** --- ClimaCore.jl.diff: 553 changed lines across 8 file(s). **Under test.**
+- **ClimaCore.jl** --- ClimaCore.jl.diff: 260 changed lines across 8 file(s). **Under test.**
 - **ClimaCoupler.jl** --- not-treatments/ClimaCoupler.jl.diff: 14 changed lines, all in experiments/AMIP/Manifest-v1.13.toml experiments/AMIP/Project.toml. This is the dev-path rewiring that points the mod arm at the -mod submodules. It is how the arm is built, not what is under test.
 - **RRTMGP.jl** --- identical in both arms, so no diff file.
 - **CloudMicrophysics.jl** --- not dev'd by either arm and carries no submodule here, so it does not reach the run and there is no arm difference to report. Both arms take the version the Coupler AMIP manifest pins from the registry.
