@@ -1803,6 +1803,61 @@
         "RRTMGP.jl-mod": "99cde7fd21373782effdb1c8c803bf6b2ae4eba2"
       },
       "same_gpu": true
+    },
+    {
+      "run_id": "bf95456149c2",
+      "order": "mod_first",
+      "order_source": "log mtimes",
+      "ran_second": "baseline",
+      "gpus_by_arm": {
+        "baseline": [
+          4
+        ],
+        "mod": [
+          1
+        ]
+      },
+      "baseline": {
+        "gpus": [
+          4
+        ],
+        "sypd": 1.4270211027517732,
+        "wall_s": 662.6,
+        "step_s": 0.23022932,
+        "n_steps_timed": 2878,
+        "dt_cpl_s": 120.0
+      },
+      "mod": {
+        "gpus": [
+          1
+        ],
+        "sypd": 0.9266191506856937,
+        "wall_s": 1020.4237,
+        "step_s": 0.35456002,
+        "n_steps_timed": 2878,
+        "dt_cpl_s": 120.0
+      },
+      "speedup_pct": -54.003,
+      "step_change_pct": 54.003,
+      "treatment": [
+        "ClimaAtmos.jl-mod",
+        "ClimaCore.jl-mod",
+        "ClimaCoupler.jl-mod"
+      ],
+      "diff_digest": "6a5a9c65d3ee8f6c",
+      "reproducible": true,
+      "dirty_trees": [],
+      "stack": {
+        "ClimaAtmos.jl": "50afed5bb3626d082a8e95c92400454ae232d984",
+        "ClimaAtmos.jl-mod": "f65615e70f4f64c5fc394d64c222bc41f759188d",
+        "ClimaCore.jl": "7dabb1dfa2c1673eb23c6e26400d50b2e0fe438a",
+        "ClimaCore.jl-mod": "ea159bf670668770615f34fe7893dd97deac3522",
+        "ClimaCoupler.jl": "b1e0f84f48fdfb35ee54bcc4f42207406bffb039",
+        "ClimaCoupler.jl-mod": "b982ed805a4a7f25388b10d40b620e6724396315",
+        "RRTMGP.jl": "99cde7fd21373782effdb1c8c803bf6b2ae4eba2",
+        "RRTMGP.jl-mod": "99cde7fd21373782effdb1c8c803bf6b2ae4eba2"
+      },
+      "same_gpu": false
     }
   ],
   "note": "One entry per unprofiled AMIP pair, each an independent pair of runs of the same committed code. `speedup_pct` follows results/summary.json: 1 - baseline_sypd/mod_sypd. `spread_points` across pairs of one treatment is this measurement's own repeatability, to be read against the null test's noise floor in results/null-record/.",
@@ -2998,6 +3053,45 @@
       "margin_exceeds_repeat_spread": false,
       "margin_exceeds_floor_spread": false,
       "predicted_if_order_explains_null_pct": -5.161
+    },
+    "6a5a9c65d3ee8f6c": {
+      "n_pairs": 1,
+      "treatment": [
+        "ClimaAtmos.jl-mod",
+        "ClimaCore.jl-mod",
+        "ClimaCoupler.jl-mod"
+      ],
+      "speedups_pct": [
+        -54.003
+      ],
+      "mean_pct": -54.003,
+      "min_pct": -54.003,
+      "max_pct": -54.003,
+      "spread_points": 0.0,
+      "stacks": 1,
+      "orders": [
+        "mod_first"
+      ],
+      "gpu_assignments": [
+        {
+          "baseline": [
+            4
+          ],
+          "mod": [
+            1
+          ]
+        }
+      ],
+      "same_gpu_pairs": 0,
+      "by_order": {
+        "mod_first": {
+          "n": 1,
+          "mean_pct": -54.003
+        }
+      },
+      "margin_over_null_points": -55.872,
+      "margin_exceeds_repeat_spread": false,
+      "margin_exceeds_floor_spread": false
     }
   },
   "null_test": {
@@ -3008,42 +3102,42 @@
   "latest_treatment": {
     "n_pairs": 1,
     "treatment": [
+      "ClimaAtmos.jl-mod",
       "ClimaCore.jl-mod",
       "ClimaCoupler.jl-mod"
     ],
     "speedups_pct": [
-      -0.227
+      -54.003
     ],
-    "mean_pct": -0.227,
-    "min_pct": -0.227,
-    "max_pct": -0.227,
+    "mean_pct": -54.003,
+    "min_pct": -54.003,
+    "max_pct": -54.003,
     "spread_points": 0.0,
     "stacks": 1,
     "orders": [
-      "baseline_first"
+      "mod_first"
     ],
     "gpu_assignments": [
       {
         "baseline": [
-          1
+          4
         ],
         "mod": [
           1
         ]
       }
     ],
-    "same_gpu_pairs": 1,
+    "same_gpu_pairs": 0,
     "by_order": {
-      "baseline_first": {
+      "mod_first": {
         "n": 1,
-        "mean_pct": -0.227
+        "mean_pct": -54.003
       }
     },
-    "margin_over_null_points": -2.096,
+    "margin_over_null_points": -55.872,
     "margin_exceeds_repeat_spread": false,
     "margin_exceeds_floor_spread": false,
-    "predicted_if_order_explains_null_pct": -5.161,
-    "diff_digest": "cd28c694da05ba99"
+    "diff_digest": "6a5a9c65d3ee8f6c"
   },
   "most_repeated_treatment": {
     "n_pairs": 3,

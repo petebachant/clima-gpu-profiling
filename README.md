@@ -6,13 +6,13 @@ Finding and removing GPU bottlenecks in a CliMA AMIP simulation, with every numb
 
 <!-- calkit values path=results/docs/readme.json -->
 
-The hottest kernel is <!-- calkit value key=bottleneck.display -->`field_matrix_solve` at line 185<!-- /calkit value -->, at <!-- calkit value key=bottleneck.pct_of_device format="{:.2f}" -->18.63<!-- /calkit value -->% of device time in the treated arm and <!-- calkit value key=bottleneck.ratio_to_runner_up format="{:.2f}" -->1.82<!-- /calkit value -->x the runner-up, compiled at <!-- calkit value key=bottleneck.registers -->80<!-- /calkit value --> registers per thread.
+The hottest kernel is <!-- calkit value key=bottleneck.display -->`_launch_coupled_1m_edmfx_sweep__FILE_ClimaAtmos_jl_src_param`<!-- /calkit value -->, at <!-- calkit value key=bottleneck.pct_of_device format="{:.2f}" -->52.39<!-- /calkit value -->% of device time in the treated arm and <!-- calkit value key=bottleneck.ratio_to_runner_up format="{:.2f}" -->4.67<!-- /calkit value -->x the runner-up, compiled at <!-- calkit value key=bottleneck.registers -->255<!-- /calkit value --> registers per thread.
 
 This page carries no end-to-end SYPD figure *of its own*. The only locally measured one comes through `summarize`, which is downstream of the frozen `step-breakdown` pair, so putting it here would freeze the front page; the official number is the pipeline's, reported per pass.
 What it does carry is upstream's, which costs nothing to read.
 
 **What main's own number is doing.** CliMA's `climaatmos-end-to-end-performance` pipeline runs the flagship AMIP on every push to `main`, so main's speed is measured several times a day whether or not this project spends a GPU hour.
-`upstream-baseline` harvests it: <!-- calkit value key=upstream.moved_headline -->Main is **0.11% faster** than when this project's baseline pair was recorded: build 1025 at 0.3122 SYPD on 2026-12-11, against build 622 at 0.3119 SYPD on 2026-11-24.<!-- /calkit value -->
+`upstream-baseline` harvests it: <!-- calkit value key=upstream.moved_headline -->Main is **32.48% faster** than when this project's baseline pair was recorded: build 1029 at 0.4132 SYPD on 2026-12-12, against build 622 at 0.3119 SYPD on 2026-11-24.<!-- /calkit value -->
 That is a staleness sentinel and not half of a comparison: the lane runs at dt = <!-- calkit value key=upstream.dt -->30.0<!-- /calkit value --> s against this project's 120 s, so pairing the two figures would measure the timestep rather than any treatment.
 The timestep is derived rather than assumed — the lane publishes SYPD and walltime per step, and `dt = sypd * 365.25 * walltime_per_step` recovers it — so a configuration change upstream surfaces as that number moving instead of as a silent re-baseline.
 
@@ -21,12 +21,12 @@ It is also not clean, and this is the reason a fetched number needs more than a 
 <!-- calkit value key=upstream.excursion_headline -->13 of the 82 passed builds in the series read between 0.0062 and 0.0103 SYPD, roughly 25x below the median, spanning 2026-11-07 to 2026-11-14. Every one of them is marked `passed` and every one carries the current toolchain tag, so neither the build state nor the toolchain distinguishes them.<!-- /calkit value -->
 A build's identity is therefore recorded as its commit plus `UPSTREAM_PACKAGES`, `COUPLER_COMMIT`, the config paths and the Julia module its agents loaded, and an order-of-magnitude outlier is named in the record rather than averaged into it.
 
-**Drift against upstream.** <!-- calkit value key=drift.n_strictly_behind -->0<!-- /calkit value --> of <!-- calkit value key=drift.n_arms -->8<!-- /calkit value --> submodule arms are strictly behind their upstream `main` under the paths this pipeline declares as inputs — their pinned commit is an ancestor of it, so every differing line is code they do not have — <!-- calkit value key=drift.behind_lines_changed format="{:,}" -->0<!-- /calkit value --> lines in total.
-The furthest behind is <!-- calkit value key=drift.most_behind -->`None`<!-- /calkit value -->, at <!-- calkit value key=drift.most_behind_files -->0<!-- /calkit value --> files and <!-- calkit value key=drift.most_behind_lines format="{:,}" -->0<!-- /calkit value --> lines.
+**Drift against upstream.** <!-- calkit value key=drift.n_strictly_behind -->2<!-- /calkit value --> of <!-- calkit value key=drift.n_arms -->8<!-- /calkit value --> submodule arms are strictly behind their upstream `main` under the paths this pipeline declares as inputs — their pinned commit is an ancestor of it, so every differing line is code they do not have — <!-- calkit value key=drift.behind_lines_changed format="{:,}" -->2,984<!-- /calkit value --> lines in total.
+The furthest behind is <!-- calkit value key=drift.most_behind -->`ClimaCore.jl`<!-- /calkit value -->, at <!-- calkit value key=drift.most_behind_files -->20<!-- /calkit value --> files and <!-- calkit value key=drift.most_behind_lines format="{:,}" -->2,978<!-- /calkit value --> lines.
 Drift is reported as a content diff rather than a commit count, because CliMA squash merges: a branch whose content is already in `main` is not an ancestor of it, so ancestry and commit counts both understate the relationship.
 `results/upstream-drift.json` has the per-arm detail and the commit subjects; `calkit xenv -n py -- python scripts/upstream-drift.py` prints the table.
 
-<!-- calkit value key=drift.headline -->No arm is strictly behind upstream `main` under the declared paths.<!-- /calkit value -->
+<!-- calkit value key=drift.headline -->**The `ClimaCore.jl` arm is strictly behind**: its pinned commit is an ancestor of upstream `main`, so all 2,978 differing lines across 20 files are code it does not have. Missing: Compute the DSS by groups of shared nodes; Ignore register caps on GPUs of compute capability below 7.0; Add ColumnSolvers for implicit vertical diffusion and FCT transport.<!-- /calkit value -->
 
 <!-- /calkit values -->
 

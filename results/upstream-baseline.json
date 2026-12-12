@@ -7,14 +7,14 @@
     "output/gpu_amip_progedmf_1M_land_he16/artifacts/sypd.txt": {
       "bytes": 19,
       "cached_as": "results/upstream-baseline/sypd.txt",
-      "sha256": "3b8edddc2745467929712b8cbcfc9195ef47cb0b3f2db09aeb180fe19b0b134d",
-      "value": 0.3122438088856283
+      "sha256": "7c589ef4525d340525d9e78c78b159e0cf371cb18c6a7416ac7bbd6eeb0cba19",
+      "value": 0.4132058797842748
     },
     "output/gpu_amip_progedmf_1M_land_he16/artifacts/walltime_per_step.txt": {
       "bytes": 11,
       "cached_as": "results/upstream-baseline/walltime_per_step.txt",
-      "sha256": "23e96ace6a77430869f572d2914b851baad61e1d592cd6e95f2c4fb1a8984595",
-      "value": 0.26304933
+      "sha256": "27c292611df29b05ebb54aca4de099b0a09f8246d92f31d64f5309e6cbdab3f5",
+      "value": 0.19877627
     }
   },
   "artifacts_available": 9,
@@ -22,7 +22,7 @@
   "branch": "main",
   "build": {
     "branch": "main",
-    "commit": "50afed5bb3626d082a8e95c92400454ae232d984",
+    "commit": "4346b132209f2b9f367646a3c867aa38489615f0",
     "config": {
       "BENCHMARK_CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/benchmark_configs",
       "CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/nightly_configs"
@@ -31,21 +31,29 @@
       "COUPLER_COMMIT": "ff8318886e257c33b864b09c540f74f718ebcd58",
       "UPSTREAM_PACKAGES": "ClimaAtmos ClimaCore ClimaTimeSteppers Thermodynamics ClimaLand SurfaceFluxes RRTMGP"
     },
-    "finished_at": "2026-12-11T01:10:44.382Z",
+    "finished_at": "2026-12-12T16:37:29.001Z",
     "meta_data": {
-      "baseline_sypd": "0.3122438088856283",
-      "buildkite:git:commit": "commit 50afed5bb3626d082a8e95c92400454ae232d984\nAuthor:     Dennis Yatunin <dyatun@gmail.com>\nAuthorDate: Thu Dec 10 22:49:34 2026 +0000\nCommit:     GitHub <noreply@github.com>\nCommitDate: Thu Dec 10 22:49:34 2026 +0000\n\n    Speed up flagship AMIP kernels [perf] (#5021)\n    \n    - Cap the registers per thread of the loops of the terminal velocities (48),\n      the environment SGS-quadrature microphysics (72), the covariance cache (32),\n      and the 1M updraft microphysics (64), so that more blocks reside on each\n      multiprocessor.\n    - Run the environment SGS-quadrature microphysics as a slab loop instead of a\n      point loop. Each warp then runs the points of one element at two levels.\n      These points take the same microphysics branches more often than the levels\n      of a column do.\n    - Skip the refreshes of the precipitation velocities and surface fluxes that\n      the explicit cache or the next cache_imp! overwrites before they are read.\n    - Evaluate the updraft sedimentation rate once per Newton iterate, in a\n      precomputed field that the residual and the Jacobian share.\n    - Evaluate the constants of the covariance, cloud fraction, and SGS moment\n      loops, the updraft constraints, the stage predictor of the updraft u\u2083 and \u03c1a,\n      and the SGS diffusive flux in their loop bodies instead of capturing them.\n    - Make the SGS options kernel constants. The cloud loops take whether the\n      closure is curvature-aware from the type of the cache. This also makes the\n      call of the 0M equilibrium condensate type-stable.\n    - Blend the cloud species of the SGS diffusive flux in separate statements.\n      Read the length of the covariant vertical basis vector from the stored\n      metric.\n    - Evaluate the normal density once per edge of the conditional node rule. Skip\n      the freezing split of nodes far from the freezing point.\n    - Skip the terminal velocities that are not used. Evaluate the SGS weight of\n      `specific` only where it is used, and once for all species of the environment\n      sedimentation.\n    - Evaluate the Clausius-Clapeyron slope of the covariance loop and each\n      exponential of the condensate expectations once. Skip the 1M relaxation times\n      of the cloud species flux blend when its timescales are constant.\n    - Let kernels fold \u03f5_numerics into a constant.\n    - Skip hyperdiffusion and its cache on column spaces. Its tendencies vanish\n      there. Its fused slab loops are also slow to compile for GPUs.\n    - Compare the column sums of the single-column and multi-column test up to\n      roundoff, since ClimaCore 1.0.9 and later can round them differently in each\n      layout on x86 CPUs.\n    \n    Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\n"
+      "baseline_sypd": "0.4132058797842748",
+      "buildkite:git:commit": "commit 4346b132209f2b9f367646a3c867aa38489615f0\nAuthor:     Teja Reddy <treddy0205@gmail.com>\nAuthorDate: Sat Dec 12 05:11:12 2026 +0000\nCommit:     GitHub <noreply@github.com>\nCommitDate: Sat Dec 12 05:11:12 2026 +0000\n\n    Tr/release (#5052)\n    \n    * Add support for CM v0.51.2\n    \n    This added a field to the 1MOptions and\n    caused tests to fail.\n    \n    * Bump patch version to v0.42.3\n    \n    This has something marked as a breaking change,\n    but so did the last patch release.\n"
     },
-    "number": 1025,
+    "number": 1029,
     "state": "passed",
     "toolchain": "climacommon/2026_11_06-1.13.3",
-    "web_url": "https://buildkite.com/clima/climaatmos-end-to-end-performance/builds/1025"
+    "web_url": "https://buildkite.com/clima/climaatmos-end-to-end-performance/builds/1029"
   },
-  "fetched_at": "2026-12-11T20:32:15+00:00",
+  "fetched_at": "2026-12-12T19:28:54+00:00",
   "implied_timestep_s": 30.0,
   "pipeline": "climaatmos-end-to-end-performance",
   "requested_commit": null,
   "series": [
+    {
+      "commit": "4346b1322",
+      "finished_at": "2026-12-12",
+      "number": 1029,
+      "state": "passed",
+      "sypd": 0.4132058797842748,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
     {
       "commit": "50afed5bb",
       "finished_at": "2026-12-11",
@@ -837,14 +845,6 @@
       "state": "passed",
       "sypd": 0.30356590795446003,
       "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "b1349f9ac",
-      "finished_at": "2026-10-26",
-      "number": 325,
-      "state": "passed",
-      "sypd": 0.30225439886759764,
-      "toolchain": "climacommon/2025_05_15"
     }
   ],
   "series_stats": {
@@ -858,11 +858,11 @@
       "toolchain": "climacommon/2026_11_06-1.13.3"
     },
     "current_toolchain_latest": {
-      "commit": "50afed5bb",
-      "finished_at": "2026-12-11",
-      "number": 1025,
+      "commit": "4346b1322",
+      "finished_at": "2026-12-12",
+      "number": 1029,
       "state": "passed",
-      "sypd": 0.3122438088856283,
+      "sypd": 0.4132058797842748,
       "toolchain": "climacommon/2026_11_06-1.13.3"
     },
     "excluded_as_excursions": 13,
@@ -947,10 +947,10 @@
       }
     ],
     "median_sypd": 0.25788032971544483,
-    "moved_pct_on_current_toolchain": 31.45,
-    "moved_pct_since": 0.11,
+    "moved_pct_on_current_toolchain": 73.96,
+    "moved_pct_since": 32.48,
     "passed_in_series": 82,
-    "passed_on_current_toolchain": 50,
+    "passed_on_current_toolchain": 51,
     "reference_build": {
       "commit": "f11199042",
       "finished_at": "2026-11-24",

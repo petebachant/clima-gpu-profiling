@@ -284,20 +284,20 @@ stages:
       nfiles: 5
     - path: .calkit/scheduler/logs/amip-baseline.out
       hash: md5
-      md5: 65640b88ee14361b8781c0830df28bd1
-      size: 59747
+      md5: bc64d6d982ce6851c30f5919d3852271
+      size: 58753
     - path: .calkit/scheduler/logs/amip-mod.out
       hash: md5
-      md5: 2cab4e65b506d2382f272d5eff777e83
-      size: 59742
+      md5: e1b911ebc1c06cda95383ae77c48d7ca
+      size: 60578
     - path: results/nsys/baseline.sqlite
       hash: md5
-      md5: 317b480439c97a8c0fcdfdc44f09b90f
-      size: 32813056
+      md5: d3f70984729f5082575329e3f22011ec
+      size: 32026624
     - path: results/nsys/mod.sqlite
       hash: md5
-      md5: 7ae03369b47e599819c5ccd44c1d18ad
-      size: 32841728
+      md5: b7535b99faff08d85a1b3b4f019ad38a
+      size: 31793152
     - path: results/step-comparison.json
       hash: md5
       md5: 68fe8b09f128dcb6c6a37aba06543241
@@ -309,8 +309,8 @@ stages:
     outs:
     - path: results/summary.json
       hash: md5
-      md5: 62db6755e64694e4cf04e703968b5277
-      size: 2400
+      md5: 7229293769b63f8e6f37a7bd7c215c8b
+      size: 2412
   mod-ncu:
     cmd: calkit scheduler batch --name mod-ncu --environment clima --dep 
       scripts/run.jl --dep ClimaCoupler.jl-mod/src --dep 
@@ -406,8 +406,9 @@ stages:
       --dep ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml --dep 
       ClimaCoupler.jl/experiments/AMIP/code_loading.jl --dep ClimaCore.jl/ext 
       --dep ClimaCore.jl/src --dep ClimaCore.jl/lib --dep ClimaAtmos.jl/src 
-      --dep ClimaAtmos.jl/toml --dep .calkit/env-locks/clima -- 
-      scripts/run-julia-script.sh --project=ClimaCoupler.jl/experiments/AMIP 
+      --dep ClimaAtmos.jl/toml --dep .calkit/env-locks/clima --option --gpus=1 
+      --option --time=180 -- scripts/run-julia-script.sh 
+      --project=ClimaCoupler.jl/experiments/AMIP 
       ClimaCoupler.jl/experiments/AMIP/run_simulation.jl --config_file 
       ClimaCoupler.jl/config/benchmark_configs/amip_progedmf_1m_land_he16.yml 
       --job_id gpu_amip_progedmf_1M_land_he16_baseline
@@ -453,8 +454,8 @@ stages:
       size: 855
     - path: ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml
       hash: md5
-      md5: f1e407e395e65dbfac672a106eff6575
-      size: 135308
+      md5: 1aa87db32bbc980d43d197ffa29659ac
+      size: 136515
     - path: ClimaCoupler.jl/experiments/AMIP/code_loading.jl
       hash: md5
       md5: c84c1d820efdb3c8305bce06460d15d1
@@ -485,8 +486,8 @@ stages:
     outs:
     - path: .calkit/scheduler/logs/amip-baseline.out
       hash: md5
-      md5: 65640b88ee14361b8781c0830df28bd1
-      size: 59747
+      md5: bc64d6d982ce6851c30f5919d3852271
+      size: 58753
   amip-mod:
     cmd: calkit scheduler batch --name amip-mod --environment clima --dep 
       RRTMGP.jl-mod/src --dep RRTMGP.jl-mod/ext --dep 
@@ -654,41 +655,41 @@ stages:
       size: 47427
     - path: .calkit/scheduler/logs/baseline-nsys.out
       hash: md5
-      md5: 8f29156cc771ad58dafeada203949fd8
-      size: 170316
+      md5: f0b7c916070bad4afba8f2122b48a609
+      size: 193800
     - path: .calkit/scheduler/logs/mod-nsys.out
       hash: md5
-      md5: d61e3b58751b8abfca2a85b772ec71ee
-      size: 168817
+      md5: 71747eb9227b4ff09b5331153caa1475
+      size: 160685
     - path: results/nsys/baseline.nsys-rep
       hash: md5
-      md5: cb4624b31a9c27054ad347216e3f5035
-      size: 14149145
+      md5: 79fba447c6bd03f25e6c8cd161a708e5
+      size: 14231930
     - path: results/nsys/baseline.sqlite
       hash: md5
-      md5: 317b480439c97a8c0fcdfdc44f09b90f
-      size: 32813056
+      md5: d3f70984729f5082575329e3f22011ec
+      size: 32026624
     - path: results/nsys/mod.nsys-rep
       hash: md5
-      md5: 73bd5f56f7f937fa3d14acd4f7350e32
-      size: 14204850
+      md5: e66c53b4639b704955e0c426eacd1511
+      size: 13523092
     - path: results/nsys/mod.sqlite
       hash: md5
-      md5: 7ae03369b47e599819c5ccd44c1d18ad
-      size: 32841728
+      md5: b7535b99faff08d85a1b3b4f019ad38a
+      size: 31793152
     outs:
     - path: .calkit/notebooks/executed/notebooks/compare-kernels.ipynb
       hash: md5
-      md5: 1e5b29438d72b8e24bd455f309f2afbd
-      size: 74171
+      md5: acafb25869a41d72fe92aea514c6779c
+      size: 79039
     - path: .calkit/notebooks/html/notebooks/compare-kernels.html
       hash: md5
-      md5: bf61204e4b692365bc266ef3345958f2
-      size: 438116
+      md5: 912b82309e9a6779c29125e1c1f20b31
+      size: 442190
     - path: results/top-kernels.csv
       hash: md5
-      md5: 6ae57892353c14b5cfd56b2c0dc0bc1b
-      size: 3834
+      md5: b50a26403de1800fb2c48cc54abd73f7
+      size: 3385
   export-kernel-resources:
     cmd: calkit xenv -n py --no-check -- python 
       scripts/export-kernel-resources.py
@@ -741,8 +742,8 @@ stages:
       nfiles: 5
     - path: calkit.yaml
       hash: md5
-      md5: e3e4040057e03d4904ca45cd7a6f4e06
-      size: 48678
+      md5: 0604463fdb371c7baaebfe44b118b522
+      size: 48969
     - path: diffs
       hash: md5
       md5: e8ddcc25817fe50032ca898a6257d642.dir
@@ -755,7 +756,7 @@ stages:
     outs:
     - path: results/treatment.json
       hash: md5
-      md5: 822367ebc8b9f9394ea14fa877d91fd8
+      md5: 99a2e5e687c61fc3b62d62d87f439e98
       size: 32314
   build-experiment-index:
     cmd: calkit xenv -n py --no-check -- python 
@@ -768,8 +769,8 @@ stages:
       nfiles: 5
     - path: results/summary.json
       hash: md5
-      md5: 62db6755e64694e4cf04e703968b5277
-      size: 2400
+      md5: 7229293769b63f8e6f37a7bd7c215c8b
+      size: 2412
     - path: scripts/build-experiment-index.py
       hash: md5
       md5: 6ecee83a0c8f1cc405ebcd60efab8df0
@@ -1034,12 +1035,12 @@ stages:
       nfiles: 5
     - path: .calkit/scheduler/logs/amip-baseline.out
       hash: md5
-      md5: 65640b88ee14361b8781c0830df28bd1
-      size: 59747
+      md5: bc64d6d982ce6851c30f5919d3852271
+      size: 58753
     - path: .calkit/scheduler/logs/amip-mod.out
       hash: md5
-      md5: 2cab4e65b506d2382f272d5eff777e83
-      size: 59742
+      md5: e1b911ebc1c06cda95383ae77c48d7ca
+      size: 60578
     - path: results/null-census.json
       hash: md5
       md5: d9cf08faa89fb2705fba87bf4efe4da1
@@ -1050,8 +1051,8 @@ stages:
       size: 2220
     - path: results/treatment.json
       hash: md5
-      md5: a9a9633bbb1ddb2747e15b67cd0c6c2e
-      size: 32026
+      md5: 99a2e5e687c61fc3b62d62d87f439e98
+      size: 32314
     - path: scripts/record-sypd-repeat.py
       hash: md5
       md5: 058d0177279adfe51d7901609d84804c
@@ -1059,8 +1060,8 @@ stages:
     outs:
     - path: results/sypd-repeats.json
       hash: md5
-      md5: e4f59ad9c6afa3da69b0ce112162d28b
-      size: 82170
+      md5: b31cd7417aee1bcbe3665c25c13e5dab
+      size: 84529
   cloud-mask-census/cloud-mask:
     cmd: calkit scheduler batch --name cloud-mask-census/cloud-mask 
       --environment clima --dep scripts/measure-cloud-mask.jl --dep 
@@ -1419,21 +1420,21 @@ stages:
       size: 6029
     - path: results/top-kernels.csv
       hash: md5
-      md5: 6ae57892353c14b5cfd56b2c0dc0bc1b
-      size: 3834
+      md5: b50a26403de1800fb2c48cc54abd73f7
+      size: 3385
     - path: results/upstream-baseline.json
       hash: md5
-      md5: afc377519c471c294ad1d0702de18639
-      size: 28218
+      md5: 39d39313745421dfea3b88d8117dace4
+      size: 25919
     - path: results/upstream-drift.json
       hash: md5
-      md5: 94ae275a2714e2abcb40a5807dc94f61
-      size: 6126
+      md5: 3b833957c89ed6d767695f0e6923a90e
+      size: 7176
     outs:
     - path: results/docs/readme.json
       hash: md5
-      md5: 1596767c933b3d00b9d1fb79b66905f0
-      size: 1535
+      md5: d0241bb27b8d4803a55aedec68845846
+      size: 1913
   upstream-baseline:
     cmd: calkit xenv -n py --no-check -- python 
       scripts/fetch-buildkite-baseline.py --since 2026-11-24
@@ -1450,15 +1451,15 @@ stages:
     outs:
     - path: results/upstream-baseline.json
       hash: md5
-      md5: afc377519c471c294ad1d0702de18639
-      size: 28218
+      md5: 39d39313745421dfea3b88d8117dace4
+      size: 25919
     - path: results/upstream-baseline/sypd.txt
       hash: md5
-      md5: bef5024c5275e2cd5bf742dbdacecb76
+      md5: 141b32a9152f0510c3f6b539c4d79ed9
       size: 19
     - path: results/upstream-baseline/walltime_per_step.txt
       hash: md5
-      md5: 57c5a2b835b937383db644018ff32b28
+      md5: 359a2e96110e0ce066a9ea6a82393f06
       size: 11
   rrtmgp-stack/values:
     cmd: calkit xenv -n py --no-check -- python 
@@ -1505,8 +1506,8 @@ stages:
     outs:
     - path: results/upstream-drift.json
       hash: md5
-      md5: 94ae275a2714e2abcb40a5807dc94f61
-      size: 6126
+      md5: 3b833957c89ed6d767695f0e6923a90e
+      size: 7176
   rrtmgp-stack/group-counts:
     cmd: calkit xenv -n py --no-check -- sh 
       .calkit/markdown/docs/experiments/rrtmgp-stack.md/group-counts.sh
@@ -1581,12 +1582,12 @@ stages:
       nfiles: 5
     - path: .calkit/scheduler/logs/amip-baseline.out
       hash: md5
-      md5: 65640b88ee14361b8781c0830df28bd1
-      size: 59747
+      md5: bc64d6d982ce6851c30f5919d3852271
+      size: 58753
     - path: .calkit/scheduler/logs/amip-mod.out
       hash: md5
-      md5: 2cab4e65b506d2382f272d5eff777e83
-      size: 59742
+      md5: e1b911ebc1c06cda95383ae77c48d7ca
+      size: 60578
     - path: scripts/diff-amip-outputs.py
       hash: md5
       md5: ddcbfdaff31cb050f2880e9189082977
@@ -1594,13 +1595,13 @@ stages:
     outs:
     - path: results/amip-answer-diff
       hash: md5
-      md5: a9f1b388db3b1e20d1e3aba451e901a8.dir
-      size: 1188671
+      md5: cd475955d8590017653b5304b2b73549.dir
+      size: 1795877
       nfiles: 4
     - path: results/amip-answer-diff.json
       hash: md5
-      md5: f7766342b40e9be50b8c2e7ce7436ac7
-      size: 97870
+      md5: e8a77a7d584670a8e175741643b8d9da
+      size: 123794
   nvtx-phases:
     cmd: calkit xenv -n py --no-check -- python scripts/nvtx-phase-breakdown.py
     deps:
@@ -1611,12 +1612,12 @@ stages:
       nfiles: 5
     - path: results/nsys/baseline.sqlite
       hash: md5
-      md5: 317b480439c97a8c0fcdfdc44f09b90f
-      size: 32813056
+      md5: d3f70984729f5082575329e3f22011ec
+      size: 32026624
     - path: results/nsys/mod.sqlite
       hash: md5
-      md5: 7ae03369b47e599819c5ccd44c1d18ad
-      size: 32841728
+      md5: b7535b99faff08d85a1b3b4f019ad38a
+      size: 31793152
     - path: scripts/nvtx-phase-breakdown.py
       hash: md5
       md5: 9e79355143656bb5599b6c816ce5cc99
@@ -1624,8 +1625,8 @@ stages:
     outs:
     - path: results/nvtx-phases.json
       hash: md5
-      md5: f4ed3989e0068c859af4b7faa6f77f21
-      size: 12297
+      md5: 6523eaf0d7e608442da2437bc1bb29a9
+      size: 12509
   water-solve-fusion/null-pair:
     cmd: calkit xenv -n nc --no-check -- sh 
       .calkit/markdown/docs/experiments/water-solve-fusion.md/null-pair.sh
