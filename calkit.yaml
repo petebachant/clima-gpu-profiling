@@ -510,6 +510,13 @@ pipeline:
       kind: shell-script
       environment: clima
       script_path: scripts/run-julia-script.sh
+      # 180 minutes because main's first step took 63 minutes to compile on
+      # the package set ClimaAtmos #4993 resolves (CUDA.jl 6.6), and the
+      # 2026-12-12 run timed out at 120 before printing a step.
+      scheduler:
+        options:
+          - --gpus=1
+          - --time=180
       args:
         - --project=ClimaCoupler.jl/experiments/AMIP
         - ClimaCoupler.jl/experiments/AMIP/run_simulation.jl

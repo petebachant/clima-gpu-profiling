@@ -1,399 +1,3314 @@
 diff --git a/ClimaCore.jl/NEWS.md b/ClimaCore.jl-mod/NEWS.md
-index a4f8709..f73e8e2 100644
+index a4f8709..b5bbd0d 100644
 --- a/ClimaCore.jl/NEWS.md
 +++ b/ClimaCore.jl-mod/NEWS.md
-@@ -26,6 +26,14 @@ main
-   holds for slices of 65 to 96 or 129 to 192 points, such as columns of 80 cell
-   faces. Fewer warps of each block are then idle, and more blocks fit on each
-   multiprocessor.
-+- ![][badge-🚀performance] A GPU kernel that compiles a few registers past the
-+  edge of an occupancy band, and is short of resident warps, is compiled again
-+  with a register cap at the edge, and launched capped when the cap is honored
-+  without spilling much. Over a coupled AMIP configuration this capped 3 of 696
-+  kernel specializations, lowered device time by 0.9%, and left every output
-+  bitwise identical. Set `CLIMA_AUTO_REGISTER_CAP=false` to compile as before,
-+  or `maxregs = Val(:none)`, until now a synonym of `Val(:auto)`, to exclude one
-+  loop over slices.
- 
- v1.1.0
+@@ -4,6 +4,20 @@ ClimaCore.jl Release Notes
+ main
  -------
-diff --git a/ClimaCore.jl/docs/src/reference/environment.md b/ClimaCore.jl-mod/docs/src/reference/environment.md
-index d2d6510..6a29fc4 100644
---- a/ClimaCore.jl/docs/src/reference/environment.md
-+++ b/ClimaCore.jl-mod/docs/src/reference/environment.md
-@@ -14,6 +14,7 @@ read once when the CUDA extension loads.
- | `CLIMA_DSS_MAX_THREADS`                    | `ClimaCoreCUDAExt` | Integer (default `256`, at most `1024`)     | Threads per block for the DSS kernels.                                                                                                                                                                 |
- | `CLIMA_NAME_CUDA_KERNELS_FROM_STACK_TRACE` | `ClimaCoreCUDAExt` | `true` or unset                             | Name each CUDA kernel after the call site that launched it, for profilers.                                                                                                                             |
- | `CLIMA_COLLECT_KERNEL_STATS`               | `ClimaCoreCUDAExt` | `true` or unset                             | Record per-launch statistics for kernel-configuration sweeps. Read at precompilation of the extension, so changing it requires recompiling.                                                            |
-+| `CLIMA_AUTO_REGISTER_CAP`                  | `ClimaCoreCUDAExt` | `true` (default) or `false`                 | Compile a kernel with a register cap at the edge of the occupancy band it compiles into, when a second compile shows the cap is honored, buys resident warps, and costs little local memory.           |
  
- The `*_MAX_*` and kernel-naming variables are read when the extension loads;
- changing them requires a new Julia session. [`perf/sweep_kernel_configs.jl`](https://github.com/CliMA/ClimaCore.jl/blob/main/perf/sweep_kernel_configs.jl) sweeps them. The defaults
-diff --git a/ClimaCore.jl/ext/cuda/cuda_utils.jl b/ClimaCore.jl-mod/ext/cuda/cuda_utils.jl
-index 213964a..41289ff 100644
---- a/ClimaCore.jl/ext/cuda/cuda_utils.jl
-+++ b/ClimaCore.jl-mod/ext/cuda/cuda_utils.jl
-@@ -142,6 +142,28 @@ function max_active_blocks(threads_per_block, regs_per_thread, shmem_per_block)
-     return (max_blocks_per_sm * attrs.sm_count, limit)
- end
- 
-+# Resident warps per SM that a register count allows, by the register rules of
-+# max_active_blocks above. Block size does not enter: the register file bounds
-+# warps per scheduler, and that is the bound a cap moves.
-+function max_warps_per_sm_by_regs(regs_per_thread, attrs = device_attributes())
-+    warps_per_sm = fld(attrs.max_threads_per_sm, attrs.threads_per_warp)
-+    iszero(regs_per_thread) && return warps_per_sm
-+    regs_per_thread > attrs.max_regs_per_thread && return 0
-+    allocated_regs_per_warp =
-+        cld(regs_per_thread * attrs.threads_per_warp, attrs.regs_per_allocation) *
-+        attrs.regs_per_allocation
-+    max_regs_per_scheduler = fld(attrs.max_regs_per_sm, attrs.schedulers_per_sm)
-+    by_regs = fld(max_regs_per_scheduler, allocated_regs_per_warp) * attrs.schedulers_per_sm
-+    return min(warps_per_sm, by_regs)
-+end
-+
-+# The largest register count below `regs` that allows more resident warps, or
-+# nothing: warps fall in bands, so this is the only cap worth asking for.
-+function band_edge_below(regs, attrs = device_attributes())
-+    warps = max_warps_per_sm_by_regs(regs, attrs)
-+    return findlast(r -> max_warps_per_sm_by_regs(r, attrs) > warps, 1:(regs - 1))
-+end
-+
- """
-     DynamicShmem(region_bytes, region_threads)
- 
-@@ -478,6 +500,7 @@ const COLLECT_KERNEL_STATS =
-     _getenv_bool("CLIMA_COLLECT_KERNEL_STATS"; default = false)
- const MAX_WAVES = Ref{Int}(16)
- const DSS_MAX_THREADS = Ref{Int}(256)
-+const AUTO_REGISTER_CAP = Ref{Bool}(true)
- 
- # Always reload when module is imported so precompilation doesn't make it "stick"
- function __init__()
-@@ -488,6 +511,7 @@ function __init__()
-     # 1024 is CUDA's threads-per-block limit; this cap feeds block sizes
-     # directly, so a larger value would fail at the first kernel launch.
-     DSS_MAX_THREADS[] = _getenv_int("CLIMA_DSS_MAX_THREADS", 256; max = 1024)
-+    AUTO_REGISTER_CAP[] = _getenv_bool("CLIMA_AUTO_REGISTER_CAP"; default = true)
- end
- 
- name_kernels_from_stack_trace() = NAME_KERNELS_FROM_STACK_TRACE[]
-@@ -582,6 +606,49 @@ else
-     )
- end
- 
-+# Which kernels the automatic cap considers and how much spill it accepts, in a
-+# Ref so that tests can widen them: at most `max_warps` resident warps per
-+# multiprocessor, a band edge at most `max_shed` registers below, and a local
-+# frame that grows by at most `growth_pct` percent or `slack` bytes.
-+const AUTO_REGISTER_CAP_LIMITS =
-+    Ref((; max_warps = 16, max_shed = 12, growth_pct = 25, slack = 32))
-+const AUTO_REGISTER_CAPS = Dict{Tuple{Type, Type}, Union{Int, Nothing}}()
-+const AUTO_REGISTER_CAPS_LOCK = ReentrantLock()
-+
-+# The cap to compile a kernel with when its caller named none, decided once per
-+# specialization. The launch grid is sized from the register count, so a kernel
-+# a few registers past a band edge loses a fifth to a quarter of its resident
-+# warps; when it is short of warps and the edge is close, it is compiled again
-+# at the edge, and the cap is kept if it is honored within the spill budget.
-+function auto_register_cap_for(call, name, key)
-+    cached = @lock AUTO_REGISTER_CAPS_LOCK get(AUTO_REGISTER_CAPS, key, missing)
-+    ismissing(cached) || return cached
-+    cap = decide_register_cap(call, name, AUTO_REGISTER_CAP_LIMITS[])
-+    @lock AUTO_REGISTER_CAPS_LOCK AUTO_REGISTER_CAPS[key] = cap
-+    return cap
-+end
-+
-+function decide_register_cap(call, name, limits)
-+    plain = compile_kernel(call, name)
-+    plain isa CUDA.HostKernel || return nothing # a shared memory level's bytes
-+    regs = Int(CUDA.registers(plain))
-+    edge = band_edge_below(regs)
-+    (
-+        max_warps_per_sm_by_regs(regs) <= limits.max_warps &&
-+        !isnothing(edge) &&
-+        regs - edge <= limits.max_shed
-+    ) || return nothing
-+    capped = compile_kernel(call, name; maxregs = edge)
-+    capped isa CUDA.HostKernel || return nothing
-+    local_bytes = _memory_bytes(CUDA.memory(plain), :local)
-+    budget = max(local_bytes * (100 + limits.growth_pct) ÷ 100, local_bytes + limits.slack)
-+    keep =
-+        CUDA.registers(capped) <= edge &&
-+        _memory_bytes(CUDA.memory(capped), :local) <= budget
-+    @debug "Automatic register cap" name regs edge keep
-+    return keep ? edge : nothing
-+end
-+
- """
-     auto_launch!(f!, args; [nitems], [config], [threads_s], [blocks_s], [shmem])
- 
-@@ -679,6 +746,14 @@ launched, and the bytes it needs are returned instead (see `launch_slice_loop`).
- 
-     # Alternative to CUDA.@cuda that passes the kernel to launch_configuration.
-     call = converted_kernel_call(f!, args)
-+    # A caller that named a cap keeps it, in both directions: a count is a call
-+    # site that knows its kernel's band, and `:none` is one that knows a cap
-+    # costs it (see register_cap).
-+    if maxregs === :none
-+        maxregs = nothing
-+    elseif AUTO_REGISTER_CAP[] && isnothing(maxregs)
-+        maxregs = auto_register_cap_for(call, kernel_name, (F!, typeof(args)))
-+    end
-     kernel = compile_kernel(call, kernel_name; maxregs)
-     kernel isa CUDA.HostKernel || return kernel # the bytes of a buffer beyond the level
-     if !isnothing(config)
-diff --git a/ClimaCore.jl/ext/cuda/scopes.jl b/ClimaCore.jl-mod/ext/cuda/scopes.jl
-index 388cb57..2053635 100644
---- a/ClimaCore.jl/ext/cuda/scopes.jl
-+++ b/ClimaCore.jl-mod/ext/cuda/scopes.jl
-@@ -186,11 +186,11 @@ Operations that require dynamically-sized array allocations are not supported.
- const ThisWarp = ThisSubBlock{THREADS_PER_WARP}
- 
- # Registers per thread that the kernel of a slice loop with the given subscope is compiled
--# with, at a register cap of DataLayouts.foreach_slice (see maxregs): nothing at :none and
--# at :auto, which leaves the count to ptxas, and the given count otherwise, under which
--# ptxas spills what does not fit to local memory. No cap is the default, since a cap that
--# suits one body (more blocks resident) pessimizes another (spills), so it is chosen per loop.
--register_cap(::Val{:none}, _) = nothing
-+# with, at a register cap of DataLayouts.foreach_slice (see maxregs): the given count, under
-+# which ptxas spills what does not fit to local memory; nothing at :auto, which hands the
-+# choice to the automatic cap (see auto_register_cap_for); and :none to compile with no cap,
-+# which is what a loop body that a cap pessimizes asks for.
-+register_cap(::Val{:none}, _) = :none
- register_cap(::Val{:auto}, _) = nothing
- register_cap(::Val{R}, _) where {R} = Int(R)
- 
-diff --git a/ClimaCore.jl/src/DataLayouts/loops.jl b/ClimaCore.jl-mod/src/DataLayouts/loops.jl
-index f965f49..f55c282 100644
---- a/ClimaCore.jl/src/DataLayouts/loops.jl
-+++ b/ClimaCore.jl-mod/src/DataLayouts/loops.jl
-@@ -353,7 +353,10 @@ On GPUs, `maxregs` caps the registers per thread of the kernel of a loop, so tha
- its blocks can be resident on a multiprocessor. This keyword is experimental, and may
- change in future:
- 
--  - `Val(:auto)` (the default) and `Val(:none)`: no cap, leaving the count to the compiler.
-+  - `Val(:auto)` (the default): a cap chosen per kernel, at the edge of the occupancy band
-+    the kernel compiles into when capping it there is cheap, and no cap otherwise. Set
-+    `CLIMA_AUTO_REGISTER_CAP=false` to leave every count to the compiler.
-+  - `Val(:none)`: no cap for this loop, whatever that setting says.
-   - `Val(n)`: `n` registers per thread, for every kind of slice.
- 
- Values that do not fit under the cap are spilled to local memory, so a cap suits some loop
-diff --git a/ClimaCore.jl/test/Operators/gpu_shared_memory_levels.jl b/ClimaCore.jl-mod/test/Operators/gpu_shared_memory_levels.jl
-index 2682a1b..3f082a4 100644
---- a/ClimaCore.jl/test/Operators/gpu_shared_memory_levels.jl
-+++ b/ClimaCore.jl-mod/test/Operators/gpu_shared_memory_levels.jl
-@@ -500,27 +500,37 @@ end
- end
- 
- @testset "register caps of foreach_slice" begin
--    # No cap by default, for every kind of slice; the cap tested below is the count that
--    # keeps half of a multiprocessor's threads resident (64 on an A100).
-+    # The automatic cap decides by default and Val(:none) asks for no cap, for every kind of
-+    # slice; the cap tested below is the count that keeps half of a multiprocessor's threads
-+    # resident (64 on an A100).
-     attrs = CUDA_EXT.device_attributes()
-     subblock = CUDA_EXT.ThisWarp()
-     thread = DataLayouts.ThisThread()
-     cap = fld(attrs.max_regs_per_sm ÷ (attrs.max_threads_per_sm ÷ 2), 8) * 8
-     (attrs.max_regs_per_sm, attrs.max_threads_per_sm) == (65536, 2048) && @test cap == 64
--    for level in (:auto, :none), scope in (subblock, thread)
--        @test isnothing(CUDA_EXT.register_cap(Val(level), scope))
-+    for scope in (subblock, thread)
-+        @test isnothing(CUDA_EXT.register_cap(Val(:auto), scope))
-+        @test CUDA_EXT.register_cap(Val(:none), scope) === :none
-     end
-     @test CUDA_EXT.register_cap(Val(40), subblock) == 40
-     @test CUDA_EXT.register_cap(Val(40), thread) == 40
- 
--    # Registers per thread of the one kernel that f launches.
-+    # Registers per thread of the one kernel that f launches, with the automatic cap off so
-+    # that the default is no cap (the automatic cap is tested in gpu/auto_register_cap.jl).
-     registers(f) = CUDA.registers(only(TU.recorded_kernels(f)))
-     function run_heavy(; kwargs...)
--        regs = registers(
--            () ->
--                DataLayouts.foreach_column(heavy_body!, GPU.o, GPU.x, GPU.y; kwargs...),
--        )
--        return (regs, Array(parent(GPU.o)))
-+        auto = CUDA_EXT.AUTO_REGISTER_CAP[]
-+        CUDA_EXT.AUTO_REGISTER_CAP[] = false
-+        try
-+            regs = registers(
-+                () -> DataLayouts.foreach_column(
-+                    heavy_body!, GPU.o, GPU.x, GPU.y; kwargs...,
-+                ),
-+            )
-+            return (regs, Array(parent(GPU.o)))
-+        finally
-+            CUDA_EXT.AUTO_REGISTER_CAP[] = auto
-+        end
-     end
-     DataLayouts.foreach_column(heavy_body!, CPU.o, CPU.x, CPU.y)
-     reference = parent(CPU.o)
-diff --git a/ClimaCore.jl-mod/test/gpu/auto_register_cap.jl b/ClimaCore.jl-mod/test/gpu/auto_register_cap.jl
++- ![][badge-✨feature/enhancement] `Operators` adds metric-free difference
++  operators (`FaceDifferenceF2C`, `CenterDifferenceC2F`), a stretched-grid
++  third-order upwind reconstruction (`Upwind3rdOrderFaceIncrementC2F`), and the
++  Zalesak flux-correction ratio (`zalesak_ratio`) for fused `foreach_column`
++  loops.
++- ![][badge-✨feature/enhancement] The new `ColumnSolvers` module provides
++  fusion-based column solvers built on `DataLayouts.foreach_column`,
++  `Operators`, and batched `MatrixFields.single_field_solve!`:
++  `implicit_vertical_diffusion!` (conservative backward-Euler vertical
++  diffusion with prescribed boundary fluxes and an optional output of the
++  realized face fluxes), `implicit_vertical_transport!`
++  (implicit donor-cell vertical transport with third-order antidiffusive flux
++  and Zalesak FCT limiting), and `integrate_column_mass_flux!`
++  (mass-weighted column projection and top-down flux integration).
+ - ![][badge-🐛bugfix] Under MPI, `InputOutput.HDF5Writer` with `overwrite = false`
+   no longer hangs when the processes disagree on whether the file exists.
+ - ![][badge-🐛bugfix] Masked fields written by `InputOutput.HDF5Writer` under MPI
+diff --git a/ClimaCore.jl/docs/clima_core_specific.md b/ClimaCore.jl-mod/docs/clima_core_specific.md
+index 64f7807..9535f59 100644
+--- a/ClimaCore.jl/docs/clima_core_specific.md
++++ b/ClimaCore.jl-mod/docs/clima_core_specific.md
+@@ -20,6 +20,7 @@ ClimaCore.jl provides the dynamical core infrastructure for [CliMA](https://clim
+ | Fields            | `src/Fields/`                                  | `Field` type — the primary user-facing data container on a space               |
+ | Operators         | `src/Operators/`                               | Spectral element and finite-difference differential operators                  |
+ | MatrixFields      | `src/MatrixFields/`                            | Banded matrix fields for implicit vertical solvers                             |
++| ColumnSolvers     | `src/ColumnSolvers/`                           | Column-wise implicit vertical PDE solvers (diffusion and FCT transport)        |
+ | Hypsography       | `src/Hypsography/`                             | Terrain-following coordinate transforms                                        |
+ | Limiters          | `src/Limiters/`                                | Flux limiters for transport                                                    |
+ | Remapping         | `src/Remapping/`                               | Interpolation and remapping between spaces                                     |
+diff --git a/ClimaCore.jl/docs/make.jl b/ClimaCore.jl-mod/docs/make.jl
+index a15b36c..83fab99 100644
+--- a/ClimaCore.jl/docs/make.jl
++++ b/ClimaCore.jl-mod/docs/make.jl
+@@ -171,6 +171,7 @@ withenv("GKSwstype" => "nul") do
+                 "Limiters" => "reference/limiters.md",
+                 "Hypsography" => "reference/hypsography.md",
+                 "MatrixFields" => "reference/matrix_fields.md",
++                "ColumnSolvers" => "reference/column_solvers.md",
+                 "Remapping" => "reference/remapping.md",
+                 "Visualize" => "reference/visualize.md",
+                 "Input/Output" => "reference/input_output.md",
+diff --git a/ClimaCore.jl-mod/docs/src/reference/column_solvers.md b/ClimaCore.jl-mod/docs/src/reference/column_solvers.md
 new file mode 100644
-index 0000000..d6f0cc5
+index 0000000..9281f13
 --- /dev/null
-+++ b/ClimaCore.jl-mod/test/gpu/auto_register_cap.jl
-@@ -0,0 +1,147 @@
-+using ClimaCore
-+using ClimaCore.CommonSpaces
-+import ClimaComms
-+import ClimaCore: DataLayouts, Fields
-+import CUDA
++++ b/ClimaCore.jl-mod/docs/src/reference/column_solvers.md
+@@ -0,0 +1,23 @@
++# ColumnSolvers
++
++```@meta
++CurrentModule = ClimaCore.ColumnSolvers
++```
++
++```@docs
++ColumnSolvers
++```
++
++## Implicit vertical diffusion
++
++```@docs
++extensive_face_flux
++implicit_vertical_diffusion!
++```
++
++## Implicit vertical transport
++
++```@docs
++integrate_column_mass_flux!
++implicit_vertical_transport!
++```
+diff --git a/ClimaCore.jl/docs/src/reference/index.md b/ClimaCore.jl-mod/docs/src/reference/index.md
+index f9a9136..e22f9c9 100644
+--- a/ClimaCore.jl/docs/src/reference/index.md
++++ b/ClimaCore.jl-mod/docs/src/reference/index.md
+@@ -5,35 +5,37 @@ the bottom of this table up: a domain is meshed, the mesh gets a topology, the
+ topology and a quadrature rule give a grid, a grid and a staggering give a
+ space, and fields live on spaces.
+ 
+-| Module         | Provides                                                                    |
+-|:-------------- |:--------------------------------------------------------------------------- |
+-| `Domains`      | The continuous domain: intervals, rectangles, the sphere                    |
+-| `Meshes`       | Element meshes: intervals, rectilinear planes, the equiangular cubed sphere |
+-| `Topologies`   | Element connectivity, including distributed (MPI) topologies                |
+-| `Geometry`     | Coordinates, local geometry, covariant/contravariant/Cartesian vectors      |
+-| `Quadratures`  | Gauss–Lobatto–Legendre and Gauss–Legendre nodes and weights                 |
+-| `Grids`        | Spectral-element, finite-difference, and extruded grids; the CG/DG switch   |
+-| `CommonGrids`  | Convenience constructors for the standard grids                             |
+-| `Spaces`       | Function spaces on grids; center/face staggering; DSS                       |
+-| `CommonSpaces` | Convenience constructors for the standard spaces                            |
+-| `Fields`       | `Field` and `FieldVector`, the data containers and state vectors            |
+-| `DataLayouts`  | The memory layouts behind fields                                            |
+-| `Operators`    | Spectral-element, finite-difference, and DG operators; tendency completion  |
+-| `Limiters`     | Quasi-monotone and mass-borrowing limiters                                  |
+-| `Hypsography`  | Terrain-following vertical coordinates                                      |
+-| `MatrixFields` | Banded matrix fields and solvers for implicit vertical problems             |
+-| `Remapping`    | Interpolation between spaces and to latitude–longitude grids                |
+-| `InputOutput`  | HDF5 checkpoint writers and readers                                         |
+-| `Utilities`    | Half-integer indexing, caches, and other shared helpers                     |
+-| `DebugOnly`    | Hooks for detecting invalid states, such as NaN values                      |
++| Module          | Provides                                                                    |
++|:--------------- |:--------------------------------------------------------------------------- |
++| `Domains`       | The continuous domain: intervals, rectangles, the sphere                    |
++| `Meshes`        | Element meshes: intervals, rectilinear planes, the equiangular cubed sphere |
++| `Topologies`    | Element connectivity, including distributed (MPI) topologies                |
++| `Geometry`      | Coordinates, local geometry, covariant/contravariant/Cartesian vectors      |
++| `Quadratures`   | Gauss–Lobatto–Legendre and Gauss–Legendre nodes and weights                 |
++| `Grids`         | Spectral-element, finite-difference, and extruded grids; the CG/DG switch   |
++| `CommonGrids`   | Convenience constructors for the standard grids                             |
++| `Spaces`        | Function spaces on grids; center/face staggering; DSS                       |
++| `CommonSpaces`  | Convenience constructors for the standard spaces                            |
++| `Fields`        | `Field` and `FieldVector`, the data containers and state vectors            |
++| `DataLayouts`   | The memory layouts behind fields                                            |
++| `Operators`     | Spectral-element, finite-difference, and DG operators; tendency completion  |
++| `Limiters`      | Quasi-monotone and mass-borrowing limiters                                  |
++| `Hypsography`   | Terrain-following vertical coordinates                                      |
++| `MatrixFields`  | Banded matrix fields and solvers for implicit vertical problems             |
++| `ColumnSolvers` | Implicit vertical diffusion and transport solvers on columns                |
++| `Remapping`     | Interpolation between spaces and to latitude–longitude grids                |
++| `InputOutput`   | HDF5 checkpoint writers and readers                                         |
++| `Utilities`     | Half-integer indexing, caches, and other shared helpers                     |
++| `DebugOnly`     | Hooks for detecting invalid states, such as NaN values                      |
+ 
+ ## Export conventions
+ 
+ Only `Domains`, `Meshes`, `Geometry`, `Quadratures`, `DataLayouts`,
+ `Limiters`, `MatrixFields`, `Remapping`, `CommonGrids`, and `CommonSpaces`
+ export names. Everything in `Spaces`, `Grids`, `Operators`, `Fields`,
+-`Topologies`, `Hypsography`, and `InputOutput` is called with its module
+-qualifier, as in `Spaces.SpectralElementSpace2D` or `Operators.GradientC2F`.
++`Topologies`, `Hypsography`, `ColumnSolvers`, and `InputOutput` is called with
++its module qualifier, as in `Spaces.SpectralElementSpace2D` or
++`Operators.GradientC2F`.
+ The usual import line is
+ 
+ ```julia
+diff --git a/ClimaCore.jl/docs/src/reference/operators_fd.md b/ClimaCore.jl-mod/docs/src/reference/operators_fd.md
+index 12e0f09..5b2f007 100644
+--- a/ClimaCore.jl/docs/src/reference/operators_fd.md
++++ b/ClimaCore.jl-mod/docs/src/reference/operators_fd.md
+@@ -96,7 +96,8 @@ on the operator:
+ | Operator                                                                                                                       | Boundary left without a condition                           |
+ |:------------------------------------------------------------------------------------------------------------------------------ |:----------------------------------------------------------- |
+ | `InterpolateC2F`, `GradientC2F`, `DivergenceC2F`, `CurlC2F`                                                                    | that boundary face is `NaN`                                 |
+-| `InterpolateF2C`, `GradientF2C`, `DivergenceF2C`                                                                               | not needed; every center value is well defined              |
++| `InterpolateF2C`, `GradientF2C`, `DivergenceF2C`, `FaceDifferenceF2C`                                                          | not needed; every center value is well defined              |
++| `CenterDifferenceC2F`, `Upwind3rdOrderFaceIncrementC2F`                                                                        | that boundary face is `0`; they accept no condition         |
+ | `UpwindBiasedProductC2F`, `Upwind3rdOrderBiasedProductC2F`, `LinVanLeerC2F`, `FCTBorisBook`, `FCTZalesak`, `TVDLimitedFluxC2F` | defaults to `Extrapolate()`, the only condition they accept |
+ 
+ A center-to-face stencil needs a center value on either side of the face and
+@@ -131,3 +132,20 @@ column_integral_indefinite!
+ column_reduce!
+ column_accumulate!
+ ```
++
++## Metric-free differences
++
++```@docs
++FaceDifferenceF2C
++CenterDifferenceC2F
++```
++
++## Stretched-grid upwind reconstruction and Zalesak ratio
++
++The stretched-grid third-order upwind reconstruction and the Zalesak ratio of
++the flux-corrected transport in `ColumnSolvers.implicit_vertical_transport!`.
++
++```@docs
++Upwind3rdOrderFaceIncrementC2F
++zalesak_ratio
++```
+diff --git a/ClimaCore.jl/src/ClimaCore.jl b/ClimaCore.jl-mod/src/ClimaCore.jl
+index 25eddda..15138cc 100644
+--- a/ClimaCore.jl/src/ClimaCore.jl
++++ b/ClimaCore.jl-mod/src/ClimaCore.jl
+@@ -19,6 +19,7 @@ include("Spaces/Spaces.jl")
+ include("Fields/Fields.jl")
+ include("Operators/Operators.jl")
+ include("MatrixFields/MatrixFields.jl")
++include("ColumnSolvers/ColumnSolvers.jl")
+ include("Hypsography/Hypsography.jl")
+ include("Limiters/Limiters.jl")
+ include("InputOutput/InputOutput.jl")
+diff --git a/ClimaCore.jl-mod/src/ColumnSolvers/ColumnSolvers.jl b/ClimaCore.jl-mod/src/ColumnSolvers/ColumnSolvers.jl
+new file mode 100644
+index 0000000..2250eb9
+--- /dev/null
++++ b/ClimaCore.jl-mod/src/ColumnSolvers/ColumnSolvers.jl
+@@ -0,0 +1,675 @@
++"""
++    ColumnSolvers
++
++Column-wise implicit solvers for vertical PDE operators built on ClimaCore's
++fusion interface (`DataLayouts.foreach_column`, `Operators`, and
++`MatrixFields.single_field_solve!`) for CPUs and GPUs.
++
++  - [`implicit_vertical_diffusion!`](@ref): conservative backward-Euler vertical
++    diffusion of one or more cell-center `Field`s.
++  - [`implicit_vertical_transport!`](@ref): implicit donor-cell vertical
++    transport with optional third-order antidiffusive flux and Zalesak FCT
++    limiting of one or more cell-center `Field`s.
++  - [`integrate_column_mass_flux!`](@ref): mass-weighted column projection and
++    top-down integration of a vertical flux divergence into extensive or
++    `Contravariant3Vector` face mass fluxes.
++"""
++module ColumnSolvers
++
++import StaticArrays
++using UnrolledUtilities
++
++import ..DataLayouts
++import ..Fields
++import ..Geometry
++import ..Grids
++import ..Spaces
++import ..Operators
++import ..MatrixFields
++
++"""
++    extensive_face_flux(flux, lg)
++
++Return the upward-positive extensive flux `JF` through a face with
++[`Geometry.LocalGeometry`](@ref) `lg`: a `Real` `flux` as it is, a rank-1
++`Geometry.AbstractTensor{1}` (such as `Geometry.Covariant3Vector` or
++`Geometry.Contravariant3Vector`) as `Geometry.Jcontravariant3(flux, lg)`, and `nothing`
++as zero.
++"""
++@inline extensive_face_flux(flux::Real, _) = flux
++@inline extensive_face_flux(flux::Geometry.AbstractTensor{1}, lg) =
++    Geometry.Jcontravariant3(flux, lg)
++@inline extensive_face_flux(::Nothing, lg) = zero(typeof(lg.J))
++
++# ----------------------------------------------------------------------------
++# Internal helpers and single-read F2C / C2F operators
++# ----------------------------------------------------------------------------
++
++# Named pointwise functors for the broadcasts inside `foreach_column` bodies,
++# shared by the diffusion and transport solves.
++
++# Convert a scalar argument to `FT`.
++struct ToFT{FT} end
++@inline (::ToFT{FT})(x) where {FT} = convert(FT, x)
++
++# Convert a face flux (scalar, rank-1 tensor, or `nothing`) to an extensive
++# `FT` flux.
++struct ToExtensiveFlux{FT} end
++@inline (::ToExtensiveFlux{FT})(flux, lg) where {FT} =
++    convert(FT, extensive_face_flux(flux, lg))
++
++# Pack scalar tracer values at one level into an `SVector{N, FT}` for batched
++# solves.
++struct PackSVector{FT} end
++@inline (::PackSVector{FT})(xs...) where {FT} =
++    StaticArrays.SVector(unrolled_map(ToFT{FT}(), xs))
++
++# Extract component `i` of an `SVector` without capturing a closure variable.
++struct GetComp
++    i::Int
++end
++@inline (g::GetComp)(v) = @inbounds v[g.i]
++
++# Convert a `Real` scalar argument (such as `Δt` or a scalar boundary flux) to
++# `FT`, leaving non-`Real` values (such as rank-1 `Geometry` vectors) unchanged.
++struct ConvertScalarToSpace{FT} end
++@inline (::ConvertScalarToSpace{FT})(x::Real) where {FT} = convert(FT, x)
++@inline (::ConvertScalarToSpace{FT})(x) where {FT} = x
++
++# Batch size for SVector-batched `MatrixFields.single_field_solve!` so that PCR
++# row exchanges stay within `:medium` shared memory on GPUs (66 B/thread on an
++# A100):
++#   Float32: (3 + 8) * 4 = 44 B/level <= 66 B
++#   Float64: (3 + 4) * 8 = 56 B/level <= 66 B
++@inline _batch_chunk_size(::Type{FT}) where {FT} = sizeof(FT) <= 4 ? Val(8) : Val(4)
++
++@inline _per_tracer_tuple(arg::Tuple{Vararg{Any, N}}, ::Val{N}, _) where {N} = arg
++@inline _per_tracer_tuple(arg::Tuple, ::Val{N}, name) where {N} = throw(
++    ArgumentError("$name tuple length ($(length(arg))) must match ρχs ($N)"),
++)
++@inline _per_tracer_tuple(arg, ::Val{N}, _) where {N} = ntuple(Returns(arg), Val(N))
++
++# Validate center/face spaces of a column solve.
++function _column_solve_spaces(ρχs, ρ, ᶠx, ρ_name, ᶠx_name)
++    cspace = axes(ρ)
++    Spaces.staggering(cspace) isa Grids.CellCenter ||
++        throw(ArgumentError("$ρ_name must live on a cell-center space"))
++    fspace = Spaces.face_space(cspace)
++    axes(ᶠx) == fspace || throw(
++        ArgumentError("$ᶠx_name must live on Spaces.face_space(axes($ρ_name))"),
++    )
++    unrolled_all(ρχ -> axes(ρχ) == cspace, ρχs) ||
++        throw(ArgumentError("Every tracer in ρχs must live on axes($ρ_name)"))
++    return cspace, fspace
++end
++
++# ----------------------------------------------------------------------------
++# Implicit vertical diffusion
++# ----------------------------------------------------------------------------
++
++# Extensive face conductance `G = J g³³ w` of the face weight `w`, equal to
++# `Geometry.Jcontravariant3(Geometry.Covariant3Vector(w), lg)`.
++struct FaceConductance{FT} end
++@inline (::FaceConductance{FT})(lg, w) where {FT} =
++    convert(FT, lg.J) * convert(FT, parent(lg.gⁱʲ)[end]) * convert(FT, w)
++
++# Symmetric backward-Euler diffusion tridiagonal row from interior face
++# conductances `ᶠG` (0 on boundary faces), reading `ᶠG` once in shared memory.
++struct DiffusionMatrixF2C{FT} <: Operators.FiniteDifferenceOperator
++    Δt::FT
++end
++
++Operators.return_space(::DiffusionMatrixF2C, ᶠG, ᶜρ, ᶜJ) =
++    Operators.check_faces(ᶠG) && Operators.check_centers(ᶜρ, ᶜJ) && Fields.shared_space(ᶜJ)
++Operators.return_eltype(::DiffusionMatrixF2C{FT}, ᶠG, ᶜρ, ᶜJ) where {FT} =
++    MatrixFields.TridiagonalMatrixRow{FT}
++Operators.stencil_interior_width(::DiffusionMatrixF2C, ᶠG, ᶜρ, ᶜJ) =
++    ((-Operators.half, Operators.half), (0, 0), (0, 0))
++Operators.reads_without_branching(::DiffusionMatrixF2C) = true
++Operators.reads_neighbors(::DiffusionMatrixF2C, ᶠG, ᶜρ, ᶜJ) =
++    (Val(true), Val(false), Val(false))
++Base.@propagate_inbounds Operators.stencil_value(
++    op::DiffusionMatrixF2C,
++    space,
++    idx,
++    ᶠG,
++    ᶜρ,
++    ᶜJ,
++) = Operators.stencil_interior(op, space, idx, ᶠG, ᶜρ, ᶜJ)
++Base.@propagate_inbounds function Operators.stencil_interior(
++    op::DiffusionMatrixF2C{FT},
++    space,
++    idx,
++    ᶠG,
++    ᶜρ,
++    ᶜJ,
++) where {FT}
++    Δt = op.Δt
++    G_bot = convert(FT, Operators.column_value(ᶠG, space, idx - Operators.half))
++    G_top = convert(FT, Operators.column_value(ᶠG, space, idx + Operators.half))
++    ρ_k = convert(FT, Operators.column_value(ᶜρ, space, idx))
++    J_k = convert(FT, Operators.column_value(ᶜJ, space, idx))
++    sub = -Δt * G_bot
++    diag = muladd(J_k, ρ_k, Δt * (G_top + G_bot))
++    sup = -Δt * G_top
++    return MatrixFields.TridiagonalMatrixRow(sub, diag, sup)
++end
++
++# Split one per-tracer boundary-flux specification into `(field_arg, const_arg)`
++# so `foreach_column` slices 1-level `Fields.Field` arguments while scalar or
++# `nothing` constants travel in the callable struct.
++struct SplitFluxArg{FT} end
++@inline function (::SplitFluxArg{FT})(f::Fields.Field) where {FT}
++    DataLayouts.nlevels(Fields.field_values(f)) == 1 || throw(
++        ArgumentError(
++            "Boundary flux Field must have 1 vertical level, got \
++             $(DataLayouts.nlevels(Fields.field_values(f)))",
++        ),
++    )
++    return (f, nothing)
++end
++@inline (::SplitFluxArg{FT})(::Nothing) where {FT} = ((), zero(FT))
++@inline (::SplitFluxArg{FT})(x) where {FT} = ((), ConvertScalarToSpace{FT}()(x))
++
++# Kernel argument of one `face_flux` entry: the accumulator `Fields.Field`, or
++# `()` for `nothing`.
++struct FaceFluxArg{S}
++    fspace::S
++end
++@inline (::FaceFluxArg)(::Nothing) = ()
++@inline function (arg::FaceFluxArg)(ᶠacc::Fields.Field)
++    axes(ᶠacc) == arg.fspace || throw(
++        ArgumentError("face_flux Fields must live on Spaces.face_space(axes(ρ))"),
++    )
++    return ᶠacc
++end
++
++@inline _read_flux_scalar(field::Fields.Field, _) = @inbounds Fields.field_values(field)[]
++@inline _read_flux_scalar(::Tuple{}, val) = val
++
++# Add the realized extensive face flux `ᶠJF` to the accumulator of one tracer
++# (`()` for a tracer without one).
++@inline _add_face_flux!(::Tuple{}, ᶠJF) = nothing
++@inline function _add_face_flux!(ᶠacc, ᶠJF)
++    @. ᶠacc += ᶠJF
++    return nothing
++end
++
++# One step of iterative refinement of the realized face fluxes `ᶠJF` of the
++# increment `ᶜδχ`: the residual `-J ρ δχ - Δt δ(JF)` of the backward-Euler
++# system goes into `ᶜres`, the correction solve overwrites `ᶜδχ`, and `ᶠJF`
++# takes the correction's flux. The flux-form update multiplies pointwise errors
++# of `δχ` by the diffusion number `r = Δt G / (J ρ)`. PCR leaves errors of order
++# `r ε` in every row, so that without refinement the `Float32` error of `ρχ`
++# after one step grows as `r² ε` (7e-3 at `r = 10³`, 110 at `r = 10⁵`).
++# Refinement brings it to `5e-7` at `r = 10³` and `1e-5` at `r = 10⁴`, below
++# Thomas elimination without refinement (`r ε`).
++@inline function _refine_face_flux!(ᶠJF, ᶜres, ᶜδχ, ᶜA, ᶠG, ρ, ᶜJ, Δt::FT) where {FT}
++    to_ft = ToFT{FT}()
++    ᶜdiff = Operators.FaceDifferenceF2C()
++    ᶠdiff = Operators.CenterDifferenceC2F()
++    @. ᶜres = -(to_ft(ᶜJ) * to_ft(ρ)) * ᶜδχ - Δt * ᶜdiff(ᶠJF)
++    MatrixFields.single_field_solve!(ᶜδχ, ᶜA, ᶜres)
++    @. ᶠJF -= ᶠG * ᶠdiff(ᶜδχ)
++    return nothing
++end
++
++@inline function _diffusion_solve_single!(
++    ρχ,
++    ᶜA,
++    ᶠG,
++    ρ,
++    ᶜJ,
++    ᶠlg_bot,
++    ᶠlg_top,
++    bot_field,
++    bot_const,
++    top_field,
++    top_const,
++    ᶠacc,
++    Δt::FT,
++) where {FT}
++    to_ft = ToFT{FT}()
++    ᶜdiff = Operators.FaceDifferenceF2C()
++    ᶠdiff = Operators.CenterDifferenceC2F()
++
++    lg_bot = @inbounds Fields.field_values(ᶠlg_bot)[]
++    lg_top = @inbounds Fields.field_values(ᶠlg_top)[]
++    jf_bot =
++        convert(FT, extensive_face_flux(_read_flux_scalar(bot_field, bot_const), lg_bot))
++    jf_top =
++        convert(FT, extensive_face_flux(_read_flux_scalar(top_field, top_const), lg_top))
++    ᶠset_bcs = Operators.SetBoundaryOperator(;
++        bottom = Operators.SetValue(jf_bot),
++        top = Operators.SetValue(jf_top),
++    )
++
++    ᶜχ = @. to_ft(ρχ) / to_ft(ρ)
++    ᶠJF0 = @. ᶠset_bcs(-(ᶠG) * ᶠdiff(ᶜχ))
++    ᶜrhs = @. -Δt * ᶜdiff(ᶠJF0)
++    ᶜδχ = Operators.register_similar(ᶜrhs, eltype(ᶜrhs))
++    MatrixFields.single_field_solve!(ᶜδχ, ᶜA, ᶜrhs)
++    ᶠJF = @. ᶠJF0 - ᶠG * ᶠdiff(ᶜδχ)
++    # One step of iterative refinement (see `_refine_face_flux!`).
++    _refine_face_flux!(ᶠJF, ᶜrhs, ᶜδχ, ᶜA, ᶠG, ρ, ᶜJ, Δt)
++    @. ρχ -= (Δt / to_ft(ᶜJ)) * ᶜdiff(ᶠJF)
++    _add_face_flux!(ᶠacc, ᶠJF)
++    return nothing
++end
++
++@inline function _diffusion_solve_chunk!(
++    ρχs::Tuple{Vararg{Any, K}},
++    ᶜA,
++    ᶠG,
++    ρ,
++    ᶜJ,
++    ᶠlg_bot,
++    ᶠlg_top,
++    bot_fields::Tuple{Vararg{Any, K}},
++    bot_consts::Tuple{Vararg{Any, K}},
++    top_fields::Tuple{Vararg{Any, K}},
++    top_consts::Tuple{Vararg{Any, K}},
++    ᶠaccs::Tuple{Vararg{Any, K}},
++    Δt::FT,
++) where {K, FT}
++    if K == 1
++        return _diffusion_solve_single!(
++            ρχs[1],
++            ᶜA,
++            ᶠG,
++            ρ,
++            ᶜJ,
++            ᶠlg_bot,
++            ᶠlg_top,
++            bot_fields[1],
++            bot_consts[1],
++            top_fields[1],
++            top_consts[1],
++            ᶠaccs[1],
++            Δt,
++        )
++    end
++    to_ft = ToFT{FT}()
++    ᶜdiff = Operators.FaceDifferenceF2C()
++    ᶠdiff = Operators.CenterDifferenceC2F()
++
++    lg_bot = @inbounds Fields.field_values(ᶠlg_bot)[]
++    lg_top = @inbounds Fields.field_values(ᶠlg_top)[]
++    jf_bot = StaticArrays.SVector(
++        ntuple(
++            j -> convert(
++                FT,
++                extensive_face_flux(
++                    _read_flux_scalar(bot_fields[j], bot_consts[j]),
++                    lg_bot,
++                ),
++            ),
++            Val(K),
++        ),
++    )
++    jf_top = StaticArrays.SVector(
++        ntuple(
++            j -> convert(
++                FT,
++                extensive_face_flux(
++                    _read_flux_scalar(top_fields[j], top_consts[j]),
++                    lg_top,
++                ),
++            ),
++            Val(K),
++        ),
++    )
++    ᶠset_bcs = Operators.SetBoundaryOperator(;
++        bottom = Operators.SetValue(jf_bot),
++        top = Operators.SetValue(jf_top),
++    )
++
++    ᶜρχ_vec = PackSVector{FT}().(ρχs...)
++    ᶜχ_vec = @. ᶜρχ_vec / to_ft(ρ)
++    ᶠJF0_vec = @. ᶠset_bcs(-(ᶠG) * ᶠdiff(ᶜχ_vec))
++    ᶜrhs_vec = @. -Δt * ᶜdiff(ᶠJF0_vec)
++    ᶜδχ_vec = Operators.register_similar(ᶜrhs_vec, eltype(ᶜrhs_vec))
++    MatrixFields.single_field_solve!(ᶜδχ_vec, ᶜA, ᶜrhs_vec)
++    ᶠJF_vec = @. ᶠJF0_vec - ᶠG * ᶠdiff(ᶜδχ_vec)
++    _refine_face_flux!(ᶠJF_vec, ᶜrhs_vec, ᶜδχ_vec, ᶜA, ᶠG, ρ, ᶜJ, Δt)
++    ᶜΔρχ_vec = @. (Δt / to_ft(ᶜJ)) * ᶜdiff(ᶠJF_vec)
++    unrolled_foreach(StaticOneTo(K)) do i
++        @inline
++        @inbounds begin
++            ρχ = ρχs[i]
++            get_i = GetComp(i)
++            @. ρχ -= get_i(ᶜΔρχ_vec)
++            _add_face_flux!(ᶠaccs[i], Base.Broadcast.broadcasted(get_i, ᶠJF_vec))
++        end
++    end
++    return nothing
++end
++
++# Non-recursive split into at most two chunks (outer launches cap `N <= 8` and
++# `ChunkMax >= 4`), which avoids Julia's inference cycle limit on recursive
++# `Broadcast`.
++@inline function _diffusion_solve_chunks!(
++    ρχs::Tuple{Vararg{Any, N}},
++    ᶜA,
++    ᶠG,
++    ρ,
++    ᶜJ,
++    ᶠlg_bot,
++    ᶠlg_top,
++    bot_fields,
++    bot_consts,
++    top_fields,
++    top_consts,
++    ᶠaccs,
++    Δt,
++    ::Val{ChunkMax},
++) where {N, ChunkMax}
++    if N <= ChunkMax
++        _diffusion_solve_chunk!(
++            ρχs,
++            ᶜA,
++            ᶠG,
++            ρ,
++            ᶜJ,
++            ᶠlg_bot,
++            ᶠlg_top,
++            bot_fields,
++            bot_consts,
++            top_fields,
++            top_consts,
++            ᶠaccs,
++            Δt,
++        )
++    else
++        _diffusion_solve_chunk!(
++            ntuple(j -> ρχs[j], Val(ChunkMax)),
++            ᶜA,
++            ᶠG,
++            ρ,
++            ᶜJ,
++            ᶠlg_bot,
++            ᶠlg_top,
++            ntuple(j -> bot_fields[j], Val(ChunkMax)),
++            ntuple(j -> bot_consts[j], Val(ChunkMax)),
++            ntuple(j -> top_fields[j], Val(ChunkMax)),
++            ntuple(j -> top_consts[j], Val(ChunkMax)),
++            ntuple(j -> ᶠaccs[j], Val(ChunkMax)),
++            Δt,
++        )
++        R = N - ChunkMax
++        _diffusion_solve_chunk!(
++            ntuple(j -> ρχs[ChunkMax + j], Val(R)),
++            ᶜA,
++            ᶠG,
++            ρ,
++            ᶜJ,
++            ᶠlg_bot,
++            ᶠlg_top,
++            ntuple(j -> bot_fields[ChunkMax + j], Val(R)),
++            ntuple(j -> bot_consts[ChunkMax + j], Val(R)),
++            ntuple(j -> top_fields[ChunkMax + j], Val(R)),
++            ntuple(j -> top_consts[ChunkMax + j], Val(R)),
++            ntuple(j -> ᶠaccs[ChunkMax + j], Val(R)),
++            Δt,
++        )
++    end
++    return nothing
++end
++
++# Per-column `foreach_column` functor assembling `ᶠG` and `ᶜA` once and solving
++# up to 8 tracers in chunks.
++struct DiffusionColumnOp{FT, BF, TF}
++    Δt::FT
++    bottom_const::BF
++    top_const::TF
++end
++
++@inline function (op::DiffusionColumnOp{FT})(
++    ρχs,
++    ρ,
++    ᶜJ,
++    ᶠlg,
++    ᶠlg_bot,
++    ᶠlg_top,
++    ᶠw,
++    bot_fields,
++    top_fields,
++    ᶠaccs,
++) where {FT}
++    Δt = op.Δt
++    z = zero(FT)
++    ᶠset_zero = Operators.SetBoundaryOperator(;
++        bottom = Operators.SetValue(z),
++        top = Operators.SetValue(z),
++    )
++    face_cond = FaceConductance{FT}()
++    diff_mat = DiffusionMatrixF2C(Δt)
++
++    ᶠG = @. ᶠset_zero(face_cond(ᶠlg, ᶠw))
++    ᶜA = @. diff_mat(ᶠG, ρ, ᶜJ)
++
++    _diffusion_solve_chunks!(
++        ρχs,
++        ᶜA,
++        ᶠG,
++        ρ,
++        ᶜJ,
++        ᶠlg_bot,
++        ᶠlg_top,
++        bot_fields,
++        op.bottom_const,
++        top_fields,
++        op.top_const,
++        ᶠaccs,
++        Δt,
++        _batch_chunk_size(FT),
++    )
++    return nothing
++end
++
++function _launch_diffusion_batch!(
++    ρχs::Tuple{Vararg{Fields.Field, N}},
++    ρ::Fields.Field,
++    ᶜJ::Fields.Field,
++    ᶠlg::Fields.Field,
++    ᶠlg_bot::Fields.Field,
++    ᶠlg_top::Fields.Field,
++    ᶠw::Fields.Field,
++    bot_fields,
++    bot_consts,
++    top_fields,
++    top_consts,
++    ᶠaccs,
++    Δt_ft::FT,
++    mask,
++) where {N, FT}
++    # At most 8 tracers per `foreach_column` launch, so that
++    # `_diffusion_solve_chunks!` splits them into at most two `SVector` chunks
++    # (of 4 for `Float64`, one of 8 for `Float32`) without recursion.
++    if N <= 8
++        DataLayouts.foreach_column(
++            DiffusionColumnOp(Δt_ft, bot_consts, top_consts),
++            ρχs,
++            ρ,
++            ᶜJ,
++            ᶠlg,
++            ᶠlg_bot,
++            ᶠlg_top,
++            ᶠw,
++            bot_fields,
++            top_fields,
++            ᶠaccs;
++            mask = mask,
++        )
++    else
++        _launch_diffusion_batch!(
++            ntuple(i -> ρχs[i], Val(8)),
++            ρ,
++            ᶜJ,
++            ᶠlg,
++            ᶠlg_bot,
++            ᶠlg_top,
++            ᶠw,
++            ntuple(i -> bot_fields[i], Val(8)),
++            ntuple(i -> bot_consts[i], Val(8)),
++            ntuple(i -> top_fields[i], Val(8)),
++            ntuple(i -> top_consts[i], Val(8)),
++            ntuple(i -> ᶠaccs[i], Val(8)),
++            Δt_ft,
++            mask,
++        )
++        R = N - 8
++        _launch_diffusion_batch!(
++            ntuple(i -> ρχs[8 + i], Val(R)),
++            ρ,
++            ᶜJ,
++            ᶠlg,
++            ᶠlg_bot,
++            ᶠlg_top,
++            ᶠw,
++            ntuple(i -> bot_fields[8 + i], Val(R)),
++            ntuple(i -> bot_consts[8 + i], Val(R)),
++            ntuple(i -> top_fields[8 + i], Val(R)),
++            ntuple(i -> top_consts[8 + i], Val(R)),
++            ntuple(i -> ᶠaccs[8 + i], Val(R)),
++            Δt_ft,
++            mask,
++        )
++    end
++    return nothing
++end
++
++"""
++    implicit_vertical_diffusion!(
++        ρχs, ρ, ᶠw, Δt;
++        bottom_flux = nothing, top_flux = nothing, face_flux = nothing,
++    )
++
++Advance one cell-center conserved scalar `Fields.Field` or a `Tuple` of `Fields.Field`s
++`ρχs` in place over step `Δt` by conservative backward-Euler vertical diffusion. Returns
++`nothing`.
++
++# Arguments
++
++  - `ρχs`: a cell-center `Fields.Field` or `Tuple` of cell-center `Fields.Field`s on the
++    same space as `ρ`.
++  - `ρ`: cell-center density `Fields.Field` on a finite-difference or extruded space
++    (`ρ > 0`).
++  - `ᶠw`: cell-face diffusivity weight `Fields.Field` on `Spaces.face_space(axes(ρ))`
++    (for example, `ᶠinterp(ρ) * K_h`).
++  - `Δt`: time step size.
++
++# Keyword Arguments
++
++  - `bottom_flux`, `top_flux`: prescribed upward-positive Neumann boundary fluxes at the
++    bottom and top boundaries. Each may be `nothing` (zero flux), a scalar `Real` extensive
++    flux `JF`, a rank-1 `Geometry.AbstractTensor{1}` (such as `Geometry.Covariant3Vector`
++    or `Geometry.Contravariant3Vector`, converted via `Geometry.Jcontravariant3`), a
++    horizontal boundary `Fields.Field` (one vertical level matching the horizontal layout of
++    `ρ`), or—when `ρχs` is a `Tuple`—a matching-length `Tuple` mixing any of these per
++    tracer.
++  - `face_flux`: accumulators of the realized face fluxes. Each may be `nothing` (no
++    output) or a scalar `Fields.Field` on `Spaces.face_space(axes(ρ))`, to which the solve
++    adds the upward-positive extensive flux `JF` of the tracer on every face, including
++    the prescribed boundary fluxes. When `ρχs` is a `Tuple`, a single `Fields.Field`
++    receives the sum of the fluxes of all tracers, and a matching-length `Tuple` assigns
++    one entry per tracer; entries may repeat a `Fields.Field`, which then receives the
++    sum of the fluxes of its tracers. The caller zeroes an accumulator to obtain the
++    flux of one solve.
++
++# Extended help
++
++Executes inside `DataLayouts.foreach_column` with `mask = Spaces.get_mask(axes(ρ))` and
++batched `MatrixFields.single_field_solve!` (parallel cyclic reduction across levels on GPUs,
++Thomas elimination on CPUs) with zero heap allocations on CPUs.
++
++The solve is formulated in increment form `δχ = χ^{n + 1} - χ^n` of `χ^n = ρχ / ρ` and
++commits the state in exact flux-divergence form
++`ρχ[k] -= (Δt / J_k) * (JF_{k + 1} - JF_k)` with realized interior face fluxes
++`JF_f = -G_f (χ_f^{n + 1} - χ_{f - 1}^{n + 1})`, `G_f = J_f g^{33}_f w_f`, conserving the
++column integral `∑_k J_k (ρχ)_k` up to `Δt (JF_bot - JF_top)` and preserving constant
++specific scalars `χ` at arbitrary diffusion numbers.
++
++The flux-form update multiplies rounding errors of `δχ` by the diffusion number
++`r = Δt G / (J ρ)`, so one step of iterative refinement follows the solve: a second solve
++with the same matrix corrects `δχ` by the residual of the backward-Euler system. In
++`Float32`, the error of `ρχ` after one step then stays below `1e-6` up to `r ≈ 10³` on
++GPUs, where it is `7e-3` without refinement, and below `1e-6` up to `r ≈ 5 × 10⁴` on
++CPUs. Both solvers fail once `r` approaches `1 / eps(FT)`, where `J ρ` rounds out of the
++diagonal of the matrix.
++"""
++function implicit_vertical_diffusion!(
++    ρχ::Fields.Field,
++    ρ::Fields.Field,
++    ᶠw::Fields.Field,
++    Δt;
++    bottom_flux = nothing,
++    top_flux = nothing,
++    face_flux = nothing,
++)
++    return implicit_vertical_diffusion!(
++        (ρχ,),
++        ρ,
++        ᶠw,
++        Δt;
++        bottom_flux = (bottom_flux,),
++        top_flux = (top_flux,),
++        face_flux = (face_flux,),
++    )
++end
++
++function implicit_vertical_diffusion!(
++    ρχs::Tuple{Vararg{Fields.Field, N}},
++    ρ::Fields.Field,
++    ᶠw::Fields.Field,
++    Δt;
++    bottom_flux = nothing,
++    top_flux = nothing,
++    face_flux = nothing,
++) where {N}
++    N == 0 && return nothing
++    cspace, fspace = _column_solve_spaces(ρχs, ρ, ᶠw, "ρ", "ᶠw")
++    Δt_ft = ConvertScalarToSpace{Spaces.undertype(cspace)}()(Δt)
++    FT_work = typeof(Δt_ft)
++
++    bot_tuple = _per_tracer_tuple(bottom_flux, Val(N), "bottom_flux")
++    top_tuple = _per_tracer_tuple(top_flux, Val(N), "top_flux")
++    split_flux = SplitFluxArg{FT_work}()
++    bot_split = unrolled_map(split_flux, bot_tuple)
++    top_split = unrolled_map(split_flux, top_tuple)
++    bot_fields = unrolled_map(first, bot_split)
++    bot_consts = unrolled_map(last, bot_split)
++    top_fields = unrolled_map(first, top_split)
++    top_consts = unrolled_map(last, top_split)
++    ᶠaccs = unrolled_map(
++        FaceFluxArg(fspace),
++        _per_tracer_tuple(face_flux, Val(N), "face_flux"),
++    )
++
++    ᶜJ = Fields.local_geometry_field(cspace).J
++    ᶠlg = Fields.local_geometry_field(fspace)
++    ᶠlg_bot = Fields.level(ᶠlg, Operators.left_face_boundary_idx(fspace))
++    ᶠlg_top = Fields.level(ᶠlg, Operators.right_face_boundary_idx(fspace))
++
++    _launch_diffusion_batch!(
++        ρχs,
++        ρ,
++        ᶜJ,
++        ᶠlg,
++        ᶠlg_bot,
++        ᶠlg_top,
++        ᶠw,
++        bot_fields,
++        bot_consts,
++        top_fields,
++        top_consts,
++        ᶠaccs,
++        Δt_ft,
++        Spaces.get_mask(cspace),
++    )
++    return nothing
++end
++
++include("column_transport.jl")
++
++end # module
+diff --git a/ClimaCore.jl-mod/src/ColumnSolvers/column_transport.jl b/ClimaCore.jl-mod/src/ColumnSolvers/column_transport.jl
+new file mode 100644
+index 0000000..0a598b1
+--- /dev/null
++++ b/ClimaCore.jl-mod/src/ColumnSolvers/column_transport.jl
+@@ -0,0 +1,799 @@
++# Implicit donor-cell vertical transport with Zalesak FCT limiting, and
++# mass-weighted column flux projection/integration, built on ClimaCore's fusion
++# interface (`DataLayouts.foreach_column`, `Operators`, and
++# `MatrixFields.single_field_solve!`).
++
++# ----------------------------------------------------------------------------
++# Mass-weighted column projection and top-down flux integration
++# ----------------------------------------------------------------------------
++
++# Cell-weighted `(J D, J ρ)` as an `SVector` for one-pass reduction.
++@inline function weighted_pair(J_k, D_k, ρ_k)
++    J, D, ρ = promote(J_k, D_k, ρ_k)
++    return StaticArrays.SVector(J * D, J * ρ)
++end
++
++# Projection coefficient `α = (∑ J D) / (∑ J ρ)` (zero when `∑ J ρ ≤ 0`).
++@inline function pair_ratio(pair)
++    sum_JD, sum_Jρ = pair[1], pair[2]
++    is_empty = sum_Jρ <= zero(sum_Jρ)
++    return ifelse(is_empty, zero(sum_JD), sum_JD / ifelse(is_empty, one(sum_Jρ), sum_Jρ))
++end
++
++# Extensive projected cell tendency `J (D - α ρ)`.
++@inline function projected_tendency(J_k, D_k, ρ_k, α_k)
++    J, D, ρ, α = promote(J_k, D_k, ρ_k, α_k)
++    return J * muladd(-α, ρ, D)
++end
++
++# Column sums `(∑ J D, ∑ J ρ)` from one reduction, on the first level.
++@inline function _column_pair_sums(ᶜD, ᶜρ, ᶜJ)
++    ᶜJ1 = Fields.level(ᶜJ, 1)
++    ᶜD1 = Fields.level(ᶜD, 1)
++    ᶜρ1 = Fields.level(ᶜρ, 1)
++    s_pair = @. zero(weighted_pair(ᶜJ1, ᶜD1, ᶜρ1))
++    Operators.column_reduce!(
++        +,
++        s_pair,
++        Base.Broadcast.broadcasted(weighted_pair, ᶜJ, ᶜD, ᶜρ);
++        init = zero(eltype(s_pair)),
++        reverse = true,
++    )
++    return s_pair
++end
++
++# Per-column `foreach_column` functor computing `α = (∑ J D) / (∑ J ρ)`.
++struct ProjectFluxDivOp end
++
++@inline function (::ProjectFluxDivOp)(α_pt, ᶜD, ᶜρ, ᶜJ)
++    s_pair = _column_pair_sums(ᶜD, ᶜρ, ᶜJ)
++    @. α_pt = pair_ratio(s_pair)
++    return nothing
++end
++
++# Per-column `foreach_column` functor integrating `J (D - α ρ)` top-down into
++# face fluxes.
++struct IntegrateMassFluxOp{IsCT3} end
++
++@inline function (::IntegrateMassFluxOp{IsCT3})(
++    ᶠmass_flux,
++    ᶜD,
++    ᶜρ,
++    ᶜJ,
++    ᶠJ,
++) where {IsCT3}
++    s_pair = _column_pair_sums(ᶜD, ᶜρ, ᶜJ)
++    α = @. pair_ratio(s_pair)
++    ᶜterm = @. projected_tendency(ᶜJ, ᶜD, ᶜρ, α)
++    ᶠJF = @. zero(ᶠJ)
++    z = zero(eltype(ᶠJF))
++    Operators.column_accumulate!(+, ᶠJF, ᶜterm; init = z, reverse = true)
++    ᶠset_zero = Operators.SetBoundaryOperator(;
++        bottom = Operators.SetValue(z),
++        top = Operators.SetValue(z),
++    )
++    if IsCT3
++        @. ᶠmass_flux = Geometry.Contravariant3Vector(ᶠset_zero(ᶠJF) / ᶠJ)
++    else
++        @. ᶠmass_flux = ᶠset_zero(ᶠJF)
++    end
++    return nothing
++end
++
++"""
++    project_column_flux_divergence!(α, ᶜD, ᶜρ)
++
++Compute the mass-weighted column projection coefficient
++
++```math
++\\alpha = \\frac{\\sum_{k = 1}^{n_z} J_k D_k}{\\sum_{k = 1}^{n_z} J_k \\rho_k}
++```
++
++into the single-level horizontal (or point) `Fields.Field` `α`, or `0` where
++`∑ J_k ρ_k ≤ 0`. Executes in parallel via `Operators.column_reduce!` inside
++`DataLayouts.foreach_column` with zero heap allocations on CPUs. Returns `nothing`.
++"""
++function project_column_flux_divergence!(
++    α::Fields.Field,
++    ᶜD::Fields.Field,
++    ᶜρ::Fields.Field,
++)
++    cspace = axes(ᶜρ)
++    Spaces.staggering(cspace) isa Grids.CellCenter ||
++        throw(ArgumentError("ᶜρ must live on a cell-center space"))
++    axes(ᶜD) == cspace ||
++        throw(ArgumentError("ᶜD must live on the same space as ᶜρ"))
++    DataLayouts.nlevels(Fields.field_values(α)) == 1 ||
++        throw(ArgumentError("α must have 1 vertical level"))
++    ᶜJ = Fields.local_geometry_field(cspace).J
++    DataLayouts.foreach_column(
++        ProjectFluxDivOp(),
++        α,
++        ᶜD,
++        ᶜρ,
++        ᶜJ;
++        mask = Spaces.get_mask(cspace),
++    )
++    return nothing
++end
++
++"""
++    integrate_column_mass_flux!(ᶠmass_flux, ᶜD, ᶜρ)
++
++Project the cell-center density tendency `ᶜD` against density `ᶜρ` (removing the
++mass-weighted column mean `α = (∑ J_k D_k) / (∑ J_k ρ_k)`) and integrate
++`∂₃(JF) = -(D - α ρ)` top-down into the cell-face `Fields.Field` `ᶠmass_flux` with zero
++bottom and top boundary fluxes (`JF_1 = JF_{n_z + 1} = 0`).
++
++If `eltype(ᶠmass_flux) <: Geometry.Contravariant3Vector`, writes
++`Contravariant3Vector(JF / ᶠJ)` so that `Geometry.Jcontravariant3(ᶠmass_flux, ᶠlg) == JF`;
++otherwise writes the scalar extensive flux `JF` directly. Executes in parallel via
++`Operators.column_reduce!` and `Operators.column_accumulate!` (`reverse = true`) inside
++`DataLayouts.foreach_column` with zero heap allocations on CPUs. Returns `nothing`.
++"""
++function integrate_column_mass_flux!(
++    ᶠmass_flux::Fields.Field,
++    ᶜD::Fields.Field,
++    ᶜρ::Fields.Field,
++)
++    cspace = axes(ᶜρ)
++    Spaces.staggering(cspace) isa Grids.CellCenter ||
++        throw(ArgumentError("ᶜρ must live on a cell-center space"))
++    axes(ᶜD) == cspace ||
++        throw(ArgumentError("ᶜD must live on the same space as ᶜρ"))
++    fspace = Spaces.face_space(cspace)
++    axes(ᶠmass_flux) == fspace ||
++        throw(ArgumentError("ᶠmass_flux must live on Spaces.face_space(axes(ᶜρ))"))
++    ᶜJ = Fields.local_geometry_field(cspace).J
++    ᶠJ = Fields.local_geometry_field(fspace).J
++    is_ct3 = eltype(ᶠmass_flux) <: Geometry.Contravariant3Vector
++    DataLayouts.foreach_column(
++        IntegrateMassFluxOp{is_ct3}(),
++        ᶠmass_flux,
++        ᶜD,
++        ᶜρ,
++        ᶜJ,
++        ᶠJ;
++        mask = Spaces.get_mask(cspace),
++    )
++    return nothing
++end
++
++# ----------------------------------------------------------------------------
++# Implicit donor-cell + Zalesak FCT vertical transport
++# ----------------------------------------------------------------------------
++
++# Implicit donor-cell M-matrix row from face extensive fluxes `ᶠJF` (0 on
++# boundary faces), reading `ᶠJF` once in shared memory.
++struct DonorMatrixF2C{FT} <: Operators.FiniteDifferenceOperator
++    Δt::FT
++end
++
++Operators.return_space(::DonorMatrixF2C, ᶠJF, ᶜρ_new, ᶜJ) =
++    Operators.check_faces(ᶠJF) &&
++    Operators.check_centers(ᶜρ_new, ᶜJ) &&
++    Fields.shared_space(ᶜJ)
++Operators.return_eltype(::DonorMatrixF2C{FT}, ᶠJF, ᶜρ_new, ᶜJ) where {FT} =
++    MatrixFields.TridiagonalMatrixRow{FT}
++Operators.stencil_interior_width(::DonorMatrixF2C, ᶠJF, ᶜρ_new, ᶜJ) =
++    ((-Operators.half, Operators.half), (0, 0), (0, 0))
++Operators.reads_without_branching(::DonorMatrixF2C) = true
++Operators.reads_neighbors(::DonorMatrixF2C, ᶠJF, ᶜρ_new, ᶜJ) =
++    (Val(true), Val(false), Val(false))
++Base.@propagate_inbounds Operators.stencil_value(
++    op::DonorMatrixF2C,
++    space,
++    idx,
++    ᶠJF,
++    ᶜρ_new,
++    ᶜJ,
++) = Operators.stencil_interior(op, space, idx, ᶠJF, ᶜρ_new, ᶜJ)
++Base.@propagate_inbounds function Operators.stencil_interior(
++    op::DonorMatrixF2C{FT},
++    space,
++    idx,
++    ᶠJF,
++    ᶜρ_new,
++    ᶜJ,
++) where {FT}
++    z = zero(FT)
++    JF_bot = convert(FT, Operators.column_value(ᶠJF, space, idx - Operators.half))
++    JF_top = convert(FT, Operators.column_value(ᶠJF, space, idx + Operators.half))
++    ρ_new_k = convert(FT, Operators.column_value(ᶜρ_new, space, idx))
++    J_k = convert(FT, Operators.column_value(ᶜJ, space, idx))
++    s = op.Δt / J_k
++    sub = -s * max(JF_bot, z)
++    diag = muladd(s, max(JF_top, z) + max(-JF_bot, z), ρ_new_k)
++    sup = -s * max(-JF_top, z)
++    return MatrixFields.TridiagonalMatrixRow(sub, diag, sup)
++end
++
++@inline _check_transport_mode(::Val{:none}) = nothing
++@inline _check_transport_mode(::Val{:first_order}) = nothing
++@inline _check_transport_mode(::Val{:third_order}) = nothing
++@inline _check_transport_mode(::Val{:fct}) = nothing
++@inline _check_transport_mode(::Val) = throw(
++    ArgumentError(
++        "order must be Val(:none), Val(:first_order), Val(:third_order), or Val(:fct)",
++    ),
++)
++
++@inline function _validate_nonneg_flag(v::Val{B}) where {B}
++    B isa Bool || throw(
++        ArgumentError("nonneg entries must be Val(::Bool), got Val($B)"),
++    )
++    return v
++end
++@inline _validate_nonneg_flag(x) = throw(
++    ArgumentError("nonneg entries must be Val(::Bool), got $(typeof(x))"),
++)
++
++# Solve a single tracer (`K == 1`) or an `SVector{K}` chunk (`K > 1`) for `χL`
++# and apply the `:first_order` / `:third_order` / `:fct` update. Keeping the
++# `K == 1` path in separate helpers prevents Julia from boxing local variables
++# whose names also appear inside the `unrolled_foreach` closure below.
++@inline function _transport_single_first_order!(ρχ, ᶜM, ρ_new)
++    ᶜχL = Operators.register_similar(ρχ, eltype(ρχ))
++    MatrixFields.single_field_solve!(ᶜχL, ᶜM, ρχ)
++    @. ρχ = ρ_new * ᶜχL
++    return nothing
++end
++
++@inline function _transport_chunk_first_order!(
++    ρχs::Tuple{Vararg{Any, K}},
++    ᶜM,
++    ρ_new,
++    ::Val{FT},
++) where {K, FT}
++    if K == 1
++        return _transport_single_first_order!(ρχs[1], ᶜM, ρ_new)
++    end
++    ᶜρχ_vec = PackSVector{FT}().(ρχs...)
++    ᶜχL_vec = Operators.register_similar(ᶜρχ_vec, eltype(ᶜρχ_vec))
++    MatrixFields.single_field_solve!(ᶜχL_vec, ᶜM, ᶜρχ_vec)
++    unrolled_foreach(StaticOneTo(K)) do i
++        @inline
++        @inbounds begin
++            ρχ = ρχs[i]
++            get_i = GetComp(i)
++            @. ρχ = ρ_new * get_i(ᶜχL_vec)
++        end
++    end
++    return nothing
++end
++
++@inline function _transport_single_third_order!(
++    ρχ,
++    ᶜM,
++    ρ_new,
++    ᶜJ,
++    ᶠJF,
++    ᶠdt_JF_wC,
++)
++    ᶠupw3 = Operators.Upwind3rdOrderFaceIncrementC2F()
++    ᶜdiff = Operators.FaceDifferenceF2C()
++    ᶜχL = Operators.register_similar(ρχ, eltype(ρχ))
++    MatrixFields.single_field_solve!(ᶜχL, ᶜM, ρχ)
++    ᶠA = @. ᶠdt_JF_wC * ᶠupw3(ᶠJF, ᶜχL, ᶜJ)
++    @. ρχ = muladd(ρ_new, ᶜχL, -(ᶜdiff(ᶠA)) / ᶜJ)
++    return nothing
++end
++
++@inline function _transport_chunk_third_order!(
++    ρχs::Tuple{Vararg{Any, K}},
++    ᶜM,
++    ρ_new,
++    ᶜJ,
++    ᶠJF,
++    ᶠdt_JF_wC,
++    ::Val{FT},
++) where {K, FT}
++    if K == 1
++        return _transport_single_third_order!(
++            ρχs[1],
++            ᶜM,
++            ρ_new,
++            ᶜJ,
++            ᶠJF,
++            ᶠdt_JF_wC,
++        )
++    end
++    ᶠupw3 = Operators.Upwind3rdOrderFaceIncrementC2F()
++    ᶜdiff = Operators.FaceDifferenceF2C()
++    ᶜρχ_vec = PackSVector{FT}().(ρχs...)
++    ᶜχL_vec = Operators.register_similar(ᶜρχ_vec, eltype(ᶜρχ_vec))
++    MatrixFields.single_field_solve!(ᶜχL_vec, ᶜM, ᶜρχ_vec)
++    unrolled_foreach(StaticOneTo(K)) do i
++        @inline
++        @inbounds begin
++            ρχ = ρχs[i]
++            get_i = GetComp(i)
++            ᶜχL = @. get_i(ᶜχL_vec)
++            ᶠA = @. ᶠdt_JF_wC * ᶠupw3(ᶠJF, ᶜχL, ᶜJ)
++            @. ρχ = muladd(ρ_new, ᶜχL, -(ᶜdiff(ᶠA)) / ᶜJ)
++        end
++    end
++    return nothing
++end
++
++@inline function _transport_single_fct!(
++    ρχ,
++    nonneg,
++    ᶜM,
++    ρ_new,
++    ᶜJ,
++    ᶜmass,
++    ᶜρ0,
++    ᶠJF,
++    ᶠdt_JF_wC,
++    ᶠc_face,
++)
++    ᶠupw3 = Operators.Upwind3rdOrderFaceIncrementC2F()
++    ᶜfct_update = Operators.FCTAntidiffusiveUpdate()
++    ᶜfct_ratios = Operators.FCTCellRatios(nonneg)
++    ᶜχL = Operators.register_similar(ρχ, eltype(ρχ))
++    MatrixFields.single_field_solve!(ᶜχL, ᶜM, ρχ)
++    ᶠA = @. ᶠdt_JF_wC * ᶠupw3(ᶠJF, ᶜχL, ᶜJ)
++    fmin = floatmin(eltype(ᶜρ0))
++    ᶜχ0 = @. ifelse(ᶜρ0 > fmin, ρχ / max(ᶜρ0, fmin), ᶜχL)
++    ᶜR = @. ᶜfct_ratios(ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face)
++    @. ρχ = ᶜfct_update(ρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR)
++    return nothing
++end
++
++@inline function _transport_chunk_fct!(
++    ρχs::Tuple{Vararg{Any, K}},
++    nonnegs::Tuple{Vararg{Any, K}},
++    ᶜM,
++    ρ_new,
++    ᶜJ,
++    ᶜmass,
++    ᶜρ0,
++    ᶠJF,
++    ᶠdt_JF_wC,
++    ᶠc_face,
++    ::Val{FT},
++) where {K, FT}
++    if K == 1
++        return _transport_single_fct!(
++            ρχs[1],
++            nonnegs[1],
++            ᶜM,
++            ρ_new,
++            ᶜJ,
++            ᶜmass,
++            ᶜρ0,
++            ᶠJF,
++            ᶠdt_JF_wC,
++            ᶠc_face,
++        )
++    end
++    ᶠupw3 = Operators.Upwind3rdOrderFaceIncrementC2F()
++    ᶜfct_update = Operators.FCTAntidiffusiveUpdate()
++    ᶜρχ_vec = PackSVector{FT}().(ρχs...)
++    ᶜχL_vec = Operators.register_similar(ᶜρχ_vec, eltype(ᶜρχ_vec))
++    MatrixFields.single_field_solve!(ᶜχL_vec, ᶜM, ᶜρχ_vec)
++    unrolled_foreach(StaticOneTo(K)) do i
++        @inline
++        @inbounds begin
++            ρχ = ρχs[i]
++            get_i = GetComp(i)
++            ᶜfct_ratios = Operators.FCTCellRatios(nonnegs[i])
++            ᶜχL = @. get_i(ᶜχL_vec)
++            ᶠA = @. ᶠdt_JF_wC * ᶠupw3(ᶠJF, ᶜχL, ᶜJ)
++            fmin = floatmin(FT)
++            ᶜχ0 = @. ifelse(ᶜρ0 > fmin, ρχ / max(ᶜρ0, fmin), ᶜχL)
++            ᶜR = @. ᶜfct_ratios(ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face)
++            @. ρχ = ᶜfct_update(ρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR)
++        end
++    end
++    return nothing
++end
++
++# Non-recursive split into at most two chunks (outer launches cap `N <= 8` and
++# `ChunkMax >= 4`), which avoids Julia's inference cycle limit on recursive
++# `Broadcast`.
++@inline function _transport_chunks_first_order!(
++    ρχs::Tuple{Vararg{Any, N}},
++    ᶜM,
++    ρ_new,
++    vft::Val{FT},
++    ::Val{ChunkMax},
++) where {N, FT, ChunkMax}
++    if N <= ChunkMax
++        _transport_chunk_first_order!(ρχs, ᶜM, ρ_new, vft)
++    else
++        _transport_chunk_first_order!(ntuple(j -> ρχs[j], Val(ChunkMax)), ᶜM, ρ_new, vft)
++        R = N - ChunkMax
++        _transport_chunk_first_order!(
++            ntuple(j -> ρχs[ChunkMax + j], Val(R)),
++            ᶜM,
++            ρ_new,
++            vft,
++        )
++    end
++    return nothing
++end
++
++@inline function _transport_chunks_third_order!(
++    ρχs::Tuple{Vararg{Any, N}},
++    ᶜM,
++    ρ_new,
++    ᶜJ,
++    ᶠJF,
++    ᶠdt_JF_wC,
++    vft::Val{FT},
++    ::Val{ChunkMax},
++) where {N, FT, ChunkMax}
++    if N <= ChunkMax
++        _transport_chunk_third_order!(ρχs, ᶜM, ρ_new, ᶜJ, ᶠJF, ᶠdt_JF_wC, vft)
++    else
++        _transport_chunk_third_order!(
++            ntuple(j -> ρχs[j], Val(ChunkMax)),
++            ᶜM,
++            ρ_new,
++            ᶜJ,
++            ᶠJF,
++            ᶠdt_JF_wC,
++            vft,
++        )
++        R = N - ChunkMax
++        _transport_chunk_third_order!(
++            ntuple(j -> ρχs[ChunkMax + j], Val(R)),
++            ᶜM,
++            ρ_new,
++            ᶜJ,
++            ᶠJF,
++            ᶠdt_JF_wC,
++            vft,
++        )
++    end
++    return nothing
++end
++
++@inline function _transport_chunks_fct!(
++    ρχs::Tuple{Vararg{Any, N}},
++    nonnegs::Tuple{Vararg{Any, N}},
++    ᶜM,
++    ρ_new,
++    ᶜJ,
++    ᶜmass,
++    ᶜρ0,
++    ᶠJF,
++    ᶠdt_JF_wC,
++    ᶠc_face,
++    vft::Val{FT},
++    ::Val{ChunkMax},
++) where {N, FT, ChunkMax}
++    if N <= ChunkMax
++        _transport_chunk_fct!(
++            ρχs,
++            nonnegs,
++            ᶜM,
++            ρ_new,
++            ᶜJ,
++            ᶜmass,
++            ᶜρ0,
++            ᶠJF,
++            ᶠdt_JF_wC,
++            ᶠc_face,
++            vft,
++        )
++    else
++        _transport_chunk_fct!(
++            ntuple(j -> ρχs[j], Val(ChunkMax)),
++            ntuple(j -> nonnegs[j], Val(ChunkMax)),
++            ᶜM,
++            ρ_new,
++            ᶜJ,
++            ᶜmass,
++            ᶜρ0,
++            ᶠJF,
++            ᶠdt_JF_wC,
++            ᶠc_face,
++            vft,
++        )
++        R = N - ChunkMax
++        _transport_chunk_fct!(
++            ntuple(j -> ρχs[ChunkMax + j], Val(R)),
++            ntuple(j -> nonnegs[ChunkMax + j], Val(R)),
++            ᶜM,
++            ρ_new,
++            ᶜJ,
++            ᶜmass,
++            ᶜρ0,
++            ᶠJF,
++            ᶠdt_JF_wC,
++            ᶠc_face,
++            vft,
++        )
++    end
++    return nothing
++end
++
++# Per-column `foreach_column` functor assembling the donor-cell matrix once and
++# advancing up to 8 tracers under mode `M` (`:none`, `:first_order`,
++# `:third_order`, or `:fct`).
++struct TransportColumnOp{FT, M, NN}
++    Δt::FT
++    nonneg::NN
++end
++
++@inline function (op::TransportColumnOp{FT, :none})(
++    ρχs::Tuple{Vararg{Any, N}},
++    ρ_new,
++    ᶜJ,
++    ᶠlg,
++    ᶠmass_flux,
++) where {FT, N}
++    Δt = op.Δt
++    z = zero(FT)
++    ᶠset_zero = Operators.SetBoundaryOperator(;
++        bottom = Operators.SetValue(z),
++        top = Operators.SetValue(z),
++    )
++    ᶜdiff = Operators.FaceDifferenceF2C()
++    to_ft = ToFT{FT}()
++    to_ext = ToExtensiveFlux{FT}()
++    ᶠinterp = Operators.InterpolateC2F(;
++        bottom = Operators.Extrapolate(),
++        top = Operators.Extrapolate(),
++    )
++
++    ᶠJF = @. ᶠset_zero(to_ext(ᶠmass_flux, ᶠlg))
++    ᶜρ0 = @. to_ft(ρ_new) + (Δt / to_ft(ᶜJ)) * ᶜdiff(ᶠJF)
++    unrolled_foreach(StaticOneTo(N)) do i
++        @inline
++        @inbounds begin
++            ρχ = ρχs[i]
++            ᶜχ0 = @. ρχ / max(ᶜρ0, floatmin(FT))
++            ᶠF = @. Δt * ᶠJF * ᶠinterp(ᶜχ0)
++            @. ρχ -= ᶜdiff(ᶠF) / to_ft(ᶜJ)
++        end
++    end
++    return nothing
++end
++
++@inline function (op::TransportColumnOp{FT, :first_order})(
++    ρχs,
++    ρ_new,
++    ᶜJ,
++    ᶠlg,
++    ᶠmass_flux,
++) where {FT}
++    Δt = op.Δt
++    z = zero(FT)
++    ᶠset_zero = Operators.SetBoundaryOperator(;
++        bottom = Operators.SetValue(z),
++        top = Operators.SetValue(z),
++    )
++    to_ext = ToExtensiveFlux{FT}()
++    donor_mat = DonorMatrixF2C(Δt)
++
++    ᶠJF = @. ᶠset_zero(to_ext(ᶠmass_flux, ᶠlg))
++    ᶜM = @. donor_mat(ᶠJF, ρ_new, ᶜJ)
++
++    _transport_chunks_first_order!(ρχs, ᶜM, ρ_new, Val(FT), _batch_chunk_size(FT))
++    return nothing
++end
++
++@inline function (op::TransportColumnOp{FT, :third_order})(
++    ρχs,
++    ρ_new,
++    ᶜJ,
++    ᶠlg,
++    ᶠmass_flux,
++) where {FT}
++    Δt = op.Δt
++    z = zero(FT)
++    o = one(FT)
++    ᶠset_zero = Operators.SetBoundaryOperator(;
++        bottom = Operators.SetValue(z),
++        top = Operators.SetValue(z),
++    )
++    to_ft = ToFT{FT}()
++    to_ext = ToExtensiveFlux{FT}()
++    donor_mat = DonorMatrixF2C(Δt)
++    face_cfl = Operators.FaceCourantC2F(Δt)
++
++    ᶠJF = @. ᶠset_zero(to_ext(ᶠmass_flux, ᶠlg))
++    ᶜM = @. donor_mat(ᶠJF, ρ_new, ᶜJ)
++    ᶜmass = @. to_ft(ᶜJ) * to_ft(ρ_new)
++    ᶠc_face = @. face_cfl(ᶠJF, ᶜmass)
++    ᶠdt_JF_wC = @. Δt * ᶠJF * ifelse(ᶠc_face > o, inv(ᶠc_face), o)
++
++    _transport_chunks_third_order!(
++        ρχs,
++        ᶜM,
++        ρ_new,
++        ᶜJ,
++        ᶠJF,
++        ᶠdt_JF_wC,
++        Val(FT),
++        _batch_chunk_size(FT),
++    )
++    return nothing
++end
++
++@inline function (op::TransportColumnOp{FT, :fct})(
++    ρχs,
++    ρ_new,
++    ᶜJ,
++    ᶠlg,
++    ᶠmass_flux,
++) where {FT}
++    Δt = op.Δt
++    z = zero(FT)
++    o = one(FT)
++    ᶠset_zero = Operators.SetBoundaryOperator(;
++        bottom = Operators.SetValue(z),
++        top = Operators.SetValue(z),
++    )
++    ᶜdiff = Operators.FaceDifferenceF2C()
++    to_ft = ToFT{FT}()
++    to_ext = ToExtensiveFlux{FT}()
++    donor_mat = DonorMatrixF2C(Δt)
++    face_cfl = Operators.FaceCourantC2F(Δt)
++
++    ᶠJF = @. ᶠset_zero(to_ext(ᶠmass_flux, ᶠlg))
++    ᶜM = @. donor_mat(ᶠJF, ρ_new, ᶜJ)
++    ᶜmass = @. to_ft(ᶜJ) * to_ft(ρ_new)
++    ᶠc_face = @. face_cfl(ᶠJF, ᶜmass)
++    ᶠdt_JF_wC = @. Δt * ᶠJF * ifelse(ᶠc_face > o, inv(ᶠc_face), o)
++    ᶜρ0 = @. to_ft(ρ_new) + (Δt / to_ft(ᶜJ)) * ᶜdiff(ᶠJF)
++
++    _transport_chunks_fct!(
++        ρχs,
++        op.nonneg,
++        ᶜM,
++        ρ_new,
++        ᶜJ,
++        ᶜmass,
++        ᶜρ0,
++        ᶠJF,
++        ᶠdt_JF_wC,
++        ᶠc_face,
++        Val(FT),
++        _batch_chunk_size(FT),
++    )
++    return nothing
++end
++
++function _launch_transport_batch!(
++    ρχs::Tuple{Vararg{Fields.Field, N}},
++    nonneg_tuple::Tuple{Vararg{Val, N}},
++    ρ_new::Fields.Field,
++    ᶜJ::Fields.Field,
++    ᶠlg::Fields.Field,
++    ᶠmass_flux::Fields.Field,
++    Δt_ft::FT,
++    ::Val{M},
++    mask,
++) where {N, FT, M}
++    # At most 8 tracers per `foreach_column` launch, so that the
++    # `_transport_chunks_*!` functions split them into at most two `SVector`
++    # chunks (of 4 for `Float64`, one of 8 for `Float32`) without recursion.
++    if N <= 8
++        DataLayouts.foreach_column(
++            TransportColumnOp{FT, M, typeof(nonneg_tuple)}(Δt_ft, nonneg_tuple),
++            ρχs,
++            ρ_new,
++            ᶜJ,
++            ᶠlg,
++            ᶠmass_flux;
++            mask = mask,
++        )
++    else
++        _launch_transport_batch!(
++            ntuple(i -> ρχs[i], Val(8)),
++            ntuple(i -> nonneg_tuple[i], Val(8)),
++            ρ_new,
++            ᶜJ,
++            ᶠlg,
++            ᶠmass_flux,
++            Δt_ft,
++            Val(M),
++            mask,
++        )
++        R = N - 8
++        _launch_transport_batch!(
++            ntuple(i -> ρχs[8 + i], Val(R)),
++            ntuple(i -> nonneg_tuple[8 + i], Val(R)),
++            ρ_new,
++            ᶜJ,
++            ᶠlg,
++            ᶠmass_flux,
++            Δt_ft,
++            Val(M),
++            mask,
++        )
++    end
++    return nothing
++end
++
++"""
++    implicit_vertical_transport!(
++        ρχs, ρ_new, ᶠmass_flux, Δt;
++        order = Val(:fct), nonneg = Val(false),
++    )
++
++Advance one cell-center conserved scalar `Fields.Field` or a `Tuple` of `Fields.Field`s
++`ρχs` in place over step `Δt` by implicit donor-cell vertical transport with optional
++third-order antidiffusive flux and Zalesak FCT limiting. Returns `nothing`.
++
++# Arguments
++
++  - `ρχs`: a cell-center `Fields.Field` or `Tuple` of cell-center `Fields.Field`s on
++    `axes(ρ_new)`, holding pre-transport densities `(ρχ)⁰ = ρ⁰ χ⁰` where
++    `ρ⁰ = ρ_new + (Δt / J) δ(JF)`, with `δ` the difference of face values across a cell.
++  - `ρ_new`: post-transport cell-center density `Fields.Field` on a finite-difference or
++    extruded space (`ρ_new > 0`).
++  - `ᶠmass_flux`: cell-face `Fields.Field` on `Spaces.face_space(axes(ρ_new))` giving the
++    upward-positive mass flux on interior faces. May hold a rank-1
++    `Geometry.AbstractTensor{1}` (such as `Geometry.Contravariant3Vector`, converted via
++    `Geometry.Jcontravariant3`) or a scalar `Real` extensive flux `JF`. Boundary faces are
++    treated as impermeable (`JF = 0`), conserving the column integral `∑_k J_k (ρχ)_k` to
++    rounding error.
++  - `Δt`: time step size.
++
++# Keyword Arguments
++
++  - `order`: upwinding mode, one of `Val(:none)` (explicit central), `Val(:first_order)`
++    (implicit donor-cell), `Val(:third_order)` (unlimited third-order), or `Val(:fct)`
++    (Zalesak FCT limiting of the third-order increment of
++    `Operators.Upwind3rdOrderFaceIncrementC2F`).
++  - `nonneg`: lower-bound clamping flag for `Val(:fct)`. Either `Val(::Bool)` applied to
++    all tracers, or a matching-length `Tuple` of `Val(::Bool)` for per-tracer control.
++
++# Extended help
++
++Executes inside `DataLayouts.foreach_column` with `mask = Spaces.get_mask(axes(ρ_new))` and
++batched `MatrixFields.single_field_solve!` (parallel cyclic reduction across levels on GPUs,
++Thomas elimination on CPUs) with zero heap allocations on CPUs.
++"""
++function implicit_vertical_transport!(
++    ρχ::Fields.Field,
++    ρ_new::Fields.Field,
++    ᶠmass_flux::Fields.Field,
++    Δt;
++    order::Val{M} = Val(:fct),
++    nonneg = Val(false),
++) where {M}
++    return implicit_vertical_transport!(
++        (ρχ,),
++        ρ_new,
++        ᶠmass_flux,
++        Δt;
++        order = order,
++        nonneg = nonneg,
++    )
++end
++
++function implicit_vertical_transport!(
++    ρχs::Tuple{Vararg{Fields.Field, N}},
++    ρ_new::Fields.Field,
++    ᶠmass_flux::Fields.Field,
++    Δt;
++    order::Val{M} = Val(:fct),
++    nonneg = Val(false),
++) where {N, M}
++    _check_transport_mode(order)
++    nonneg_tuple =
++        unrolled_map(_validate_nonneg_flag, _per_tracer_tuple(nonneg, Val(N), "nonneg"))
++    N == 0 && return nothing
++    cspace, fspace = _column_solve_spaces(ρχs, ρ_new, ᶠmass_flux, "ρ_new", "ᶠmass_flux")
++    Δt_ft = ConvertScalarToSpace{Spaces.undertype(cspace)}()(Δt)
++
++    _launch_transport_batch!(
++        ρχs,
++        nonneg_tuple,
++        ρ_new,
++        Fields.local_geometry_field(cspace).J,
++        Fields.local_geometry_field(fspace),
++        ᶠmass_flux,
++        Δt_ft,
++        order,
++        Spaces.get_mask(cspace),
++    )
++    return nothing
++end
+diff --git a/ClimaCore.jl/src/MatrixFields/single_field_solver.jl b/ClimaCore.jl-mod/src/MatrixFields/single_field_solver.jl
+index da0070a..628e0e9 100644
+--- a/ClimaCore.jl/src/MatrixFields/single_field_solver.jl
++++ b/ClimaCore.jl-mod/src/MatrixFields/single_field_solver.jl
+@@ -93,7 +93,7 @@ exchanged_rows_bytes(scope, x, row_bytes) =
+ # they also fit. Every solve is passed the buffers that it keeps in shared memory, or :copies
+ # when the thread of each column first copies the bands of A and the values of b into its
+ # own memory (see DataLayouts.copies_column_values).
+-function column_solve_function(f::F, args) where {F}
++@inline function column_solve_function(f::F, args) where {F}
+     scope = DataLayouts.DataScope(args[1])
+     parallel =
+         unrolled_any(use_parallel_solver, band_matrices(args)) ||
+@@ -141,9 +141,9 @@ pointwise_solution(A::ScalingFieldMatrixEntry, b) =
+ pointwise_solution(A, b) = @. lazy(inv(getindex(A, 0)) * b)
+ 
+ # A and b can be lazy, and temporaries come from the pool (see run_field_matrix_solver!).
+-@noconsts single_field_solve!(x, A::ScalingFieldMatrixEntry, b, _ = nothing) =
++@inline @noconsts single_field_solve!(x, A::ScalingFieldMatrixEntry, b, _ = nothing) =
+     Base.materialize!(x, pointwise_solution(A, b))
+-@noconsts single_field_solve!(x, A, b, pool = nothing) =
++@inline @noconsts single_field_solve!(x, A, b, pool = nothing) =
+     if eltype(A) <: DiagonalMatrixRow
+         Base.materialize!(x, pointwise_solution(A, b))
+     else
+diff --git a/ClimaCore.jl/src/Operators/Operators.jl b/ClimaCore.jl-mod/src/Operators/Operators.jl
+index 6df09f9..58aff14 100644
+--- a/ClimaCore.jl/src/Operators/Operators.jl
++++ b/ClimaCore.jl-mod/src/Operators/Operators.jl
+@@ -112,6 +112,7 @@ include("completion.jl")
+ include("tensordivergence.jl")
+ include("laplacians.jl")
+ include("finitedifference.jl")
++include("fct_operators.jl")
+ include("remapping.jl")
+ include("integrals.jl")
+ 
+diff --git a/ClimaCore.jl-mod/src/Operators/fct_operators.jl b/ClimaCore.jl-mod/src/Operators/fct_operators.jl
+new file mode 100644
+index 0000000..fee644d
+--- /dev/null
++++ b/ClimaCore.jl-mod/src/Operators/fct_operators.jl
+@@ -0,0 +1,290 @@
++# Finite-difference operators for stretched-grid third-order upwind
++# reconstruction and Zalesak FCT flux limiting in fused `foreach_column` loops.
++
++"""
++    zalesak_ratio(P, Q)
++
++Return the Zalesak flux-correction ratio `min(1, Q / P)` of a cell with the flux
++demand `P` and the capacity `Q ≥ 0`: `1` where `P ≤ 0` or `Q ≥ P`, and `Q / P`
++otherwise, without branches.
++"""
++@inline zalesak_ratio(P, Q) = zalesak_ratio(promote(P, Q)...)
++@inline zalesak_ratio(P::T, Q::T) where {T} =
++    ifelse((P <= zero(T)) | (P <= Q), one(float(T)), Q / P)
++
++"""
++    Upwind3rdOrderFaceIncrementC2F()
++
++Finite-difference operator computing the stretched-grid third-order upwind finite-volume
++reconstruction increment `χ_f - χ_c` on interior faces (`0` on boundary faces) from a
++face-valued flux `ᶠJF`, a cell-center scalar `ᶜχ`, and cell thicknesses `ᶜh` (such as
++cell-center Jacobians `ᶜJ`).
++
++Generalizes the uniform-grid third-order upwind stencil of [WickerSkamarock2002](@cite)
++(eq. 4(a)) to non-uniform cell thicknesses: on a uniform grid (`h_u = h_c = h_d`),
++`χ_c + Upwind3rdOrderFaceIncrementC2F(ᶠJF, ᶜχ, ᶜh)` reduces to
++`(-2 χ_u + 10 χ_c + 4 χ_d) / 12`. At faces adjacent to domain boundaries where no
++far-upwind cell exists, it falls back to the exact two-cell linear face increment
++`h_c (χ_d - χ_c) / (h_c + h_d)`.
++"""
++struct Upwind3rdOrderFaceIncrementC2F <: FiniteDifferenceOperator end
++
++return_space(::Upwind3rdOrderFaceIncrementC2F, ᶠJF, ᶜχ, ᶜh) =
++    check_faces(ᶠJF) && check_centers(ᶜχ, ᶜh) && Fields.shared_space(ᶠJF)
++return_eltype(::Upwind3rdOrderFaceIncrementC2F, ᶠJF, ᶜχ, ᶜh) =
++    float(promote_type(eltype(ᶠJF), eltype(ᶜχ), eltype(ᶜh)))
++stencil_interior_width(::Upwind3rdOrderFaceIncrementC2F, ᶠJF, ᶜχ, ᶜh) =
++    ((0, 0), (-half - 1, half + 1), (-half - 1, half + 1))
++reads_without_branching(::Upwind3rdOrderFaceIncrementC2F) = true
++reads_neighbors(::Upwind3rdOrderFaceIncrementC2F, ᶠJF, ᶜχ, ᶜh) =
++    (Val(false), Val(true), Val(true))
++
++Base.@propagate_inbounds @noconsts stencil_value(
++    op::Upwind3rdOrderFaceIncrementC2F,
++    space,
++    idx,
++    ᶠJF,
++    ᶜχ,
++    ᶜh,
++) = stencil_interior(op, space, idx, ᶠJF, ᶜχ, ᶜh)
++
++Base.@propagate_inbounds function stencil_interior(
++    op::Upwind3rdOrderFaceIncrementC2F,
++    space,
++    idx,
++    ᶠJF,
++    ᶜχ,
++    ᶜh,
++)
++    FT = return_eltype(op, ᶠJF, ᶜχ, ᶜh)
++    is_boundary =
++        (idx == left_face_boundary_idx(space)) | (idx == right_face_boundary_idx(space))
++    c_lo = left_center_boundary_idx(space)
++    c_hi = right_center_boundary_idx(space)
++    F = convert(FT, column_value(ᶠJF, space, idx))
++    # Flow-oriented cell indices around face `idx` (`upward = F ≥ 0`):
++    #   - `c`: upwind-adjacent (donor) cell
++    #   - `d`: downwind-adjacent cell
++    #   - `u`: far-upwind cell (one cell further upwind than `c`)
++    upward = F >= zero(FT)
++    i_c_raw = ifelse(upward, idx - half, idx + half)
++    i_d_raw = ifelse(upward, idx + half, idx - half)
++    i_u_raw = ifelse(upward, idx - half - 1, idx + half + 1)
++    i_c = clamp(i_c_raw, c_lo, c_hi)
++    i_d = clamp(i_d_raw, c_lo, c_hi)
++    has_far_upwind = (c_lo <= i_u_raw) & (i_u_raw <= c_hi)
++    i_u = ifelse(has_far_upwind, i_u_raw, i_c)
++
++    χ_c = convert(FT, column_value(ᶜχ, space, i_c))
++    χ_d = convert(FT, column_value(ᶜχ, space, i_d))
++    χ_u = convert(FT, column_value(ᶜχ, space, i_u))
++    h_c = convert(FT, column_value(ᶜh, space, i_c))
++    h_d = convert(FT, column_value(ᶜh, space, i_d))
++    # Combined thickness of the two upwind cells `u` and `c`.
++    h_uc = convert(FT, column_value(ᶜh, space, i_u)) + h_c
++
++    # `two_cell` is the exact linear face increment where no far-upwind cell `u`
++    # exists; `three_cell` is the stretched-grid quadratic finite-volume
++    # increment, which on a uniform grid is
++    # `(-2 χ_u + 10 χ_c + 4 χ_d) / 12 - χ_c`.
++    two_cell = h_c * (χ_d - χ_c) / (h_c + h_d)
++    three_cell =
++        (h_c / (h_uc + h_d)) *
++        ((h_uc / (h_c + h_d)) * (χ_d - χ_c) + (h_d / h_uc) * (χ_c - χ_u))
++    return ifelse(is_boundary, zero(FT), ifelse(has_far_upwind, three_cell, two_cell))
++end
++
++"""
++    FaceCourantC2F(Δt)
++
++Finite-difference operator computing the face Courant number
++`Δt * |ᶠJF| / min(M_lo, M_hi)` on interior faces (`0` on boundary faces) from an extensive
++face mass flux `ᶠJF` and extensive cell masses `ᶜmass = J * ρ`, reading `ᶜmass` once in
++shared memory. The result is clipped at `floatmax(FT)`, so it is finite for a vanishing
++cell mass. Used alongside `FCTCellRatios` to attenuate
++antidiffusive fluxes above Courant number 1 and gate pre-transport neighbor bounds.
++"""
++struct FaceCourantC2F{FT} <: FiniteDifferenceOperator
++    Δt::FT
++end
++
++return_space(::FaceCourantC2F, ᶠJF, ᶜmass) =
++    check_faces(ᶠJF) && check_centers(ᶜmass) && Fields.shared_space(ᶠJF)
++return_eltype(::FaceCourantC2F{FT}, ᶠJF, ᶜmass) where {FT} = FT
++stencil_interior_width(::FaceCourantC2F, ᶠJF, ᶜmass) = ((0, 0), (-half, half))
++reads_without_branching(::FaceCourantC2F) = true
++reads_neighbors(::FaceCourantC2F, ᶠJF, ᶜmass) = (Val(false), Val(true))
++
++Base.@propagate_inbounds @noconsts stencil_value(
++    op::FaceCourantC2F,
++    space,
++    idx,
++    ᶠJF,
++    ᶜmass,
++) = stencil_interior(op, space, idx, ᶠJF, ᶜmass)
++
++Base.@propagate_inbounds function stencil_interior(
++    op::FaceCourantC2F{FT},
++    space,
++    idx,
++    ᶠJF,
++    ᶜmass,
++) where {FT}
++    is_boundary =
++        (idx == left_face_boundary_idx(space)) | (idx == right_face_boundary_idx(space))
++    c_lo = left_center_boundary_idx(space)
++    c_hi = right_center_boundary_idx(space)
++    JF_f = convert(FT, column_value(ᶠJF, space, idx))
++    M_lo = convert(FT, column_value(ᶜmass, space, clamp(idx - half, c_lo, c_hi)))
++    M_hi = convert(FT, column_value(ᶜmass, space, clamp(idx + half, c_lo, c_hi)))
++    M_min = max(min(M_lo, M_hi), floatmin(FT))
++    courant = min((op.Δt * abs(JF_f)) / M_min, floatmax(FT))
++    return ifelse(is_boundary, zero(FT), courant)
++end
++
++"""
++    FCTCellRatios{NonNeg}()
++
++Finite-difference operator computing Zalesak [zalesak1979fully](@cite) cell flux-correction
++ratios `(; plus, minus)` on cell centers from `(ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face)`: `plus`
++limits the antidiffusive fluxes into a cell, and `minus` those out of it. Pre-transport neighbor bounds from `ᶜχ0` are included where
++both incident faces have `ᶠc_face ≤ 1`. When `NonNeg == true`, the lower bound is clamped
++to `max(χ_min, 0)`.
++"""
++struct FCTCellRatios{NonNeg} <: FiniteDifferenceOperator end
++FCTCellRatios(::Val{NonNeg}) where {NonNeg} = FCTCellRatios{NonNeg}()
++
++return_space(::FCTCellRatios, ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face) =
++    check_centers(ᶜχL, ᶜχ0, ᶜmass) && check_faces(ᶠA, ᶠc_face) && Fields.shared_space(ᶜχL)
++function return_eltype(::FCTCellRatios, ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face)
++    FT = float(
++        promote_type(eltype(ᶜχL), eltype(ᶜχ0), eltype(ᶜmass), eltype(ᶠA), eltype(ᶠc_face)),
++    )
++    return @NamedTuple{plus::FT, minus::FT}
++end
++stencil_interior_width(::FCTCellRatios, ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face) =
++    ((-1, 1), (-1, 1), (0, 0), (-half, half), (-half, half))
++reads_without_branching(::FCTCellRatios) = true
++reads_neighbors(::FCTCellRatios, ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face) =
++    (Val(true), Val(true), Val(false), Val(true), Val(true))
++
++Base.@propagate_inbounds @noconsts stencil_value(
++    op::FCTCellRatios,
++    space,
++    idx,
++    ᶜχL,
++    ᶜχ0,
++    ᶜmass,
++    ᶠA,
++    ᶠc_face,
++) = stencil_interior(op, space, idx, ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face)
++
++Base.@propagate_inbounds function stencil_interior(
++    op::FCTCellRatios{NonNeg},
++    space,
++    idx,
++    ᶜχL,
++    ᶜχ0,
++    ᶜmass,
++    ᶠA,
++    ᶠc_face,
++) where {NonNeg}
++    FT = fieldtype(return_eltype(op, ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face), :plus)
++    z = zero(FT)
++    o = one(FT)
++
++    km = clamped_column_index(space, idx - 1)
++    kp = clamped_column_index(space, idx + 1)
++
++    χL_km = convert(FT, column_value(ᶜχL, space, km))
++    χL_k = convert(FT, column_value(ᶜχL, space, idx))
++    χL_kp = convert(FT, column_value(ᶜχL, space, kp))
++
++    χ0_km = convert(FT, column_value(ᶜχ0, space, km))
++    χ0_k = convert(FT, column_value(ᶜχ0, space, idx))
++    χ0_kp = convert(FT, column_value(ᶜχ0, space, kp))
++
++    χ_max = max(χL_km, χL_k, χL_kp)
++    χ_min = min(χL_km, χL_k, χL_kp)
++
++    c_bot = convert(FT, column_value(ᶠc_face, space, idx - half))
++    c_top = convert(FT, column_value(ᶠc_face, space, idx + half))
++    is_sub1 = max(c_bot, c_top) <= o
++    χ_max = ifelse(is_sub1, max(χ_max, χ0_km, χ0_k, χ0_kp), χ_max)
++    χ_min = ifelse(is_sub1, min(χ_min, χ0_km, χ0_k, χ0_kp), χ_min)
++    if NonNeg
++        χ_min = max(χ_min, z)
++    end
++
++    M_k = convert(FT, column_value(ᶜmass, space, idx))
++    Q_plus = M_k * max(z, χ_max - χL_k)
++    Q_minus = M_k * max(z, χL_k - χ_min)
++
++    A_bot = convert(FT, column_value(ᶠA, space, idx - half))
++    A_top = convert(FT, column_value(ᶠA, space, idx + half))
++    P_plus = max(z, A_bot) - min(z, A_top)
++    P_minus = max(z, A_top) - min(z, A_bot)
++
++    return (; plus = zalesak_ratio(P_plus, Q_plus), minus = zalesak_ratio(P_minus, Q_minus))
++end
++
++"""
++    FCTAntidiffusiveUpdate()
++
++Finite-difference operator applying the Zalesak [zalesak1979fully](@cite) limited
++antidiffusive flux update `ρ_new * χL + (α_bot * A_bot - α_top * A_top) / J` on cell
++centers from `(ρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR)` where `ᶜR` holds the ratios of `FCTCellRatios`.
++Boundary antidiffusive fluxes `ᶠA` are assumed zero.
++"""
++struct FCTAntidiffusiveUpdate <: FiniteDifferenceOperator end
++
++return_space(::FCTAntidiffusiveUpdate, ρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR) =
++    check_centers(ρ_new, ᶜχL, ᶜJ, ᶜR) && check_faces(ᶠA) && Fields.shared_space(ᶜχL)
++return_eltype(::FCTAntidiffusiveUpdate, ρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR) =
++    float(promote_type(eltype(ρ_new), eltype(ᶜχL), eltype(ᶜJ), eltype(ᶠA)))
++stencil_interior_width(::FCTAntidiffusiveUpdate, ρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR) =
++    ((0, 0), (0, 0), (0, 0), (-half, half), (-1, 1))
++reads_without_branching(::FCTAntidiffusiveUpdate) = true
++reads_neighbors(::FCTAntidiffusiveUpdate, ρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR) =
++    (Val(false), Val(false), Val(false), Val(true), Val(true))
++
++Base.@propagate_inbounds @noconsts stencil_value(
++    op::FCTAntidiffusiveUpdate,
++    space,
++    idx,
++    ρ_new,
++    ᶜχL,
++    ᶜJ,
++    ᶠA,
++    ᶜR,
++) = stencil_interior(op, space, idx, ρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR)
++
++Base.@propagate_inbounds function stencil_interior(
++    op::FCTAntidiffusiveUpdate,
++    space,
++    idx,
++    ρ_new,
++    ᶜχL,
++    ᶜJ,
++    ᶠA,
++    ᶜR,
++)
++    FT = return_eltype(op, ρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR)
++    z = zero(FT)
++
++    A_bot = convert(FT, column_value(ᶠA, space, idx - half))
++    A_top = convert(FT, column_value(ᶠA, space, idx + half))
++
++    R_m = column_value(ᶜR, space, clamped_column_index(space, idx - 1))
++    R_k = column_value(ᶜR, space, idx)
++    R_p = column_value(ᶜR, space, clamped_column_index(space, idx + 1))
++
++    α_bot = ifelse(A_bot >= z, min(R_m.minus, R_k.plus), min(R_m.plus, R_k.minus))
++    α_top = ifelse(A_top >= z, min(R_k.minus, R_p.plus), min(R_k.plus, R_p.minus))
++    flux_diff = muladd(α_bot, A_bot, -α_top * A_top)
++
++    ρ_k = convert(FT, column_value(ρ_new, space, idx))
++    χL_k = convert(FT, column_value(ᶜχL, space, idx))
++    J_k = convert(FT, column_value(ᶜJ, space, idx))
++    return muladd(ρ_k, χL_k, flux_diff / J_k)
++end
+diff --git a/ClimaCore.jl/src/Operators/finitedifference.jl b/ClimaCore.jl-mod/src/Operators/finitedifference.jl
+index ac00810..9f989ff 100644
+--- a/ClimaCore.jl/src/Operators/finitedifference.jl
++++ b/ClimaCore.jl-mod/src/Operators/finitedifference.jl
+@@ -2896,6 +2896,59 @@ dirichlet_helper_function(::DirichletOperator{UpwindBiasedProductC2F}) =
+ Base.Broadcast.broadcasted(op::DirichletOperator{Op}, args...) where {Op} =
+     dirichlet_broadcasted(dirichlet_helper_function(op), Op, args...; op.bcs...)
+ 
++"""
++    FaceDifferenceF2C()
++
++Finite-difference operator returning, at each cell center, the difference
++`ᶠx[k + 1/2] - ᶠx[k - 1/2]` of the scalar or `SVector`-valued face `Fields.Field` `ᶠx`
++across the cell, without metric factors or boundary conditions. Applied to an extensive
++face flux `JF`, it gives the flux divergence times the cell Jacobian. It reads `ᶠx` once
++per level in fused `DataLayouts.foreach_column` kernels.
++
++For a scalar field, the result equals the covariant component of [`GradientF2C`](@ref)
++without boundary conditions, which is not defined for `SVector`-valued fields.
++"""
++struct FaceDifferenceF2C <: FiniteDifferenceOperator end
++
++return_space(::FaceDifferenceF2C, ᶠx) = f2c_space(ᶠx)
++return_eltype(::FaceDifferenceF2C, ᶠx) = eltype(ᶠx)
++stencil_interior_width(::FaceDifferenceF2C, ᶠx) = ((-half, half),)
++reads_without_branching(::FaceDifferenceF2C) = true
++Base.@propagate_inbounds @noconsts stencil_value(op::FaceDifferenceF2C, space, idx, ᶠx) =
++    stencil_interior(op, space, idx, ᶠx)
++Base.@propagate_inbounds stencil_interior(::FaceDifferenceF2C, space, idx, ᶠx) =
++    column_value(ᶠx, space, idx + half) - column_value(ᶠx, space, idx - half)
++
++"""
++    CenterDifferenceC2F()
++
++Finite-difference operator returning, at each interior face, the difference
++`ᶜx[f + 1/2] - ᶜx[f - 1/2]` of the scalar or `SVector`-valued center `Fields.Field` `ᶜx`
++across the face (`0` on boundary faces), without metric factors. It reads `ᶜx` once per
++level in fused `DataLayouts.foreach_column` kernels.
++
++For a scalar field, the result equals the covariant component of [`GradientC2F`](@ref)
++with zero `SetGradient` boundary conditions, which is not defined for `SVector`-valued
++fields.
++"""
++struct CenterDifferenceC2F <: FiniteDifferenceOperator end
++
++return_space(::CenterDifferenceC2F, ᶜx) = c2f_space(ᶜx)
++return_eltype(::CenterDifferenceC2F, ᶜx) = eltype(ᶜx)
++stencil_interior_width(::CenterDifferenceC2F, ᶜx) = ((-half, half),)
++reads_without_branching(::CenterDifferenceC2F) = true
++Base.@propagate_inbounds @noconsts stencil_value(op::CenterDifferenceC2F, space, idx, ᶜx) =
++    stencil_interior(op, space, idx, ᶜx)
++Base.@propagate_inbounds function stencil_interior(::CenterDifferenceC2F, space, idx, ᶜx)
++    is_boundary =
++        (idx == left_face_boundary_idx(space)) | (idx == right_face_boundary_idx(space))
++    c_lo = left_center_boundary_idx(space)
++    c_hi = right_center_boundary_idx(space)
++    x_lo = column_value(ᶜx, space, clamp(idx - half, c_lo, c_hi))
++    x_hi = column_value(ᶜx, space, clamp(idx + half, c_lo, c_hi))
++    return ifelse(is_boundary, zero(x_lo), x_hi - x_lo)
++end
++
+ # These recurse per operator, alternating center and face spaces, which limits would widen.
+ @drop_recursion_limits column_value, stencil_value, stencil_interior, stencil_left_boundary,
+ stencil_right_boundary, stencil_arg, stencil_args, stencil_arg_after, neighbor_arg,
+diff --git a/ClimaCore.jl-mod/test/ColumnSolvers/allocs_column_solvers.jl b/ClimaCore.jl-mod/test/ColumnSolvers/allocs_column_solvers.jl
+new file mode 100644
+index 0000000..ff23a98
+--- /dev/null
++++ b/ClimaCore.jl-mod/test/ColumnSolvers/allocs_column_solvers.jl
+@@ -0,0 +1,127 @@
 +using Test
++import ClimaComms
 +ClimaComms.@import_required_backends
++import ClimaCore
++import ClimaCore: Fields, Spaces, Operators, Geometry, ColumnSolvers
++
++@isdefined(TU) || include(
++    joinpath(pkgdir(ClimaCore), "test", "TestUtilities", "TestUtilities.jl"),
++);
++import .TestUtilities as TU
++
++# Implicit vertical diffusion, column mass-flux projection and integration, and
++# implicit vertical transport of every order run without heap allocations on
++# CPUs.
++
++@testset "ColumnSolvers do not allocate" begin
++    context = ClimaComms.SingletonCommsContext(ClimaComms.CPUSingleThreaded())
++
++    TU.@test_precisions FT begin
++        cspace = TU.CenterExtrudedFiniteDifferenceSpace(
++            FT;
++            zelem = 16,
++            helem = 2,
++            topography = true,
++            context,
++        )
++        fspace = Spaces.face_space(cspace)
++        hspace = Spaces.horizontal_space(cspace)
++        ᶜz = Fields.coordinate_field(cspace).z
++        ᶠz = Fields.coordinate_field(fspace).z
++
++        ᶜρ = @. FT(1.2) * exp(-(ᶜz) / FT(7500))
++        ᶠw = @. FT(15) * (FT(0.1) + exp(-(ᶠz) / FT(5000)))
++        Δt = FT(120)
++
++        # Implicit vertical diffusion (single and multi-tracer with Field BCs).
++        lat = Fields.coordinate_field(hspace).lat
++        bot_field = @. FT(0.1) + FT(0.05) * cosd(lat)
++        top_field = @. Geometry.Covariant3Vector(FT(-1e-4) * sind(lat))
++        ρχ_pair = (
++            @. ᶜρ * (FT(1.5) + sin(ᶜz / FT(2500))),
++        @. ᶜρ * (FT(2.0) + cos(ᶜz / FT(2500)))
++        )
++        TU.@test_zero_allocations ColumnSolvers.implicit_vertical_diffusion!(
++            ρχ_pair[1],
++            ᶜρ,
++            ᶠw,
++            Δt;
++            bottom_flux = bot_field,
++            top_flux = top_field,
++        )
++        TU.@test_zero_allocations ColumnSolvers.implicit_vertical_diffusion!(
++            ρχ_pair,
++            ᶜρ,
++            ᶠw,
++            Δt;
++            bottom_flux = (bot_field, FT(0.1)),
++            top_flux = (nothing, top_field),
++        )
++        ᶠjf = Fields.zeros(FT, Spaces.face_space(cspace))
++        TU.@test_zero_allocations ColumnSolvers.implicit_vertical_diffusion!(
++            ρχ_pair,
++            ᶜρ,
++            ᶠw,
++            Δt;
++            bottom_flux = (bot_field, FT(0.1)),
++            top_flux = (nothing, top_field),
++            face_flux = (ᶠjf, nothing),
++        )
++        TU.@test_zero_allocations ColumnSolvers.implicit_vertical_diffusion!(
++            ρχ_pair,
++            ᶜρ,
++            ᶠw,
++            Δt;
++            face_flux = ᶠjf,
++        )
++
++        # Column mass-flux projection and integration (scalar and
++        # Contravariant3Vector).
++        ᶜD = @. FT(1e-4) * cos(ᶜz / FT(2000))
++        α_field = Fields.Field(FT, hspace)
++        ᶠJF_got = Fields.Field(FT, fspace)
++        ᶠmass_flux_ct3 = Fields.Field(Geometry.Contravariant3Vector{FT}, fspace)
++        TU.@test_zero_allocations ColumnSolvers.project_column_flux_divergence!(
++            α_field,
++            ᶜD,
++            ᶜρ,
++        )
++        TU.@test_zero_allocations ColumnSolvers.integrate_column_mass_flux!(
++            ᶠJF_got,
++            ᶜD,
++            ᶜρ,
++        )
++        TU.@test_zero_allocations ColumnSolvers.integrate_column_mass_flux!(
++            ᶠmass_flux_ct3,
++            ᶜD,
++            ᶜρ,
++        )
++
++        # Implicit vertical transport of every order (single and paired
++        # tracers).
++        ᶠset_zero = Operators.SetBoundaryOperator(;
++            bottom = Operators.SetValue(zero(FT)),
++            top = Operators.SetValue(zero(FT)),
++        )
++        ᶠmass_flux_vel =
++            @. Geometry.Contravariant3Vector(ᶠset_zero(FT(0.3) * sin(ᶠz / FT(2500))))
++        for mode in (Val(:none), Val(:first_order), Val(:third_order), Val(:fct))
++            TU.@test_zero_allocations ColumnSolvers.implicit_vertical_transport!(
++                ρχ_pair[1],
++                ᶜρ,
++                ᶠmass_flux_vel,
++                Δt;
++                order = mode,
++                nonneg = Val(true),
++            )
++            TU.@test_zero_allocations ColumnSolvers.implicit_vertical_transport!(
++                ρχ_pair,
++                ᶜρ,
++                ᶠmass_flux_vel,
++                Δt;
++                order = mode,
++                nonneg = (Val(false), Val(true)),
++            )
++        end
++    end
++end
+diff --git a/ClimaCore.jl-mod/test/ColumnSolvers/unit_column_diffusion.jl b/ClimaCore.jl-mod/test/ColumnSolvers/unit_column_diffusion.jl
+new file mode 100644
+index 0000000..4ab9da3
+--- /dev/null
++++ b/ClimaCore.jl-mod/test/ColumnSolvers/unit_column_diffusion.jl
+@@ -0,0 +1,298 @@
++# Implicit vertical diffusion changes the column integral `∑ J ρχ` by the
++# prescribed boundary fluxes alone, preserves a constant `χ`, and agrees with a
++# dense solve of the same backward-Euler system.
++using Test
++import ClimaComms
++ClimaComms.@import_required_backends
++import ClimaCore
++import ClimaCore: DataLayouts, Spaces, Fields, Geometry, Operators, ColumnSolvers
++
 +@isdefined(TU) || include(
 +    joinpath(pkgdir(ClimaCore), "test", "TestUtilities", "TestUtilities.jl"),
 +)
 +import .TestUtilities as TU
 +
-+const ext = Base.get_extension(ClimaCore, :ClimaCoreCUDAExt)
-+@assert !isnothing(ext) # cuda must be loaded to test this extension
-+
-+# An A100's occupancy-relevant attributes, so the band arithmetic is checked
-+# against known hardware wherever these tests run.
-+const A100 = (;
-+    threads_per_warp = 32,
-+    max_threads_per_sm = 2048,
-+    max_regs_per_sm = 65536,
-+    regs_per_allocation = 256,
-+    max_regs_per_thread = 256,
-+    schedulers_per_sm = 4,
-+)
-+
-+@testset "occupancy bands of register counts" begin
-+    warps(r) = ext.max_warps_per_sm_by_regs(r, A100)
-+    edge(r) = ext.band_edge_below(r, A100)
-+    @test warps(0) == 64
-+    @test warps(256) == 8
-+    @test warps(257) == 0
-+    @test all(warps(r + 1) <= warps(r) for r in 0:256)
-+    @test [r for r in 1:256 if warps(r + 1) < warps(r)] ==
-+          [32, 40, 48, 56, 64, 72, 80, 96, 128, 168, 256]
-+    @test isnothing(edge(32))
-+    # An edge buys warps, and nothing between it and the count does
-+    for r in 33:256
-+        e = edge(r)
-+        @test warps(e) > warps(r)
-+        @test all(warps(k) == warps(r) for k in (e + 1):r)
++function _dense_diffusion_reference(ρχ_in, ρ, J, G, Δt, JF_bot, JF_top)
++    nz = length(ρ)
++    FT = typeof(Δt)
++    A = zeros(Float64, nz, nz)
++    b = zeros(Float64, nz)
++    for k in 1:nz
++        G_bot = k > 1 ? Float64(G[k]) : 0.0
++        G_top = k < nz ? Float64(G[k + 1]) : 0.0
++        A[k, k] = Float64(J[k]) * Float64(ρ[k]) + Float64(Δt) * (G_top + G_bot)
++        k > 1 && (A[k, k - 1] = -Float64(Δt) * G_bot)
++        k < nz && (A[k, k + 1] = -Float64(Δt) * G_top)
++        b[k] = Float64(J[k]) * Float64(ρχ_in[k])
 +    end
++    b[1] += Float64(Δt) * Float64(JF_bot)
++    b[nz] -= Float64(Δt) * Float64(JF_top)
++    χ_new = A \ b
++    ρχ_out = Float64.(ρχ_in)
++    for k in 1:nz
++        JF_bot_k = k > 1 ? -Float64(G[k]) * (χ_new[k] - χ_new[k - 1]) : Float64(JF_bot)
++        JF_top_k = k < nz ? -Float64(G[k + 1]) * (χ_new[k + 1] - χ_new[k]) : Float64(JF_top)
++        ρχ_out[k] -= (Float64(Δt) / Float64(J[k])) * (JF_top_k - JF_bot_k)
++    end
++    return FT.(ρχ_out)
 +end
 +
-+# A pointwise broadcast over the cell centers of an extruded cubed sphere, the
-+# shape the cap fires on in the coupled model.
-+function amip_shaped_fields(::Type{FT}) where {FT}
-+    space = ExtrudedCubedSphereSpace(
-+        FT;
-+        z_elem = 10,
-+        z_min = 0,
-+        z_max = 1,
-+        radius = 10,
-+        h_elem = 4,
-+        n_quad_points = 4,
-+        staggering = CellCenter(),
++_face_conductance(lg, w) = lg.J * parent(lg.gⁱʲ)[end] * w
++
++@testset "ColumnSolvers implicit vertical diffusion" begin
++    device = ClimaComms.device()
++    context = ClimaComms.context(device)
++
++    @testset "1D stretched column: dense parity, conservation, BCs, nz = 1 ($FT)" for FT in
++                                                                                      (
++        Float32,
++        Float64,
 +    )
-+    ρ = fill(FT(1.2), space)
-+    return (; dest = similar(ρ), ρ, θ = fill(FT(290), space), q = fill(FT(0.01), space))
-+end
++        cspace, fspace =
++            TU.ColumnFiniteDifferenceSpaces(FT; zelem = 14, h_scale = 5e3, context)
++        ᶜz = Fields.coordinate_field(cspace).z
++        ᶠz = Fields.coordinate_field(fspace).z
++        ᶜJ = Fields.local_geometry_field(cspace).J
++        ᶠlg = Fields.local_geometry_field(fspace)
 +
-+# N partial results live at once, consumed in reverse so none can be folded
-+# away; N is what moves the kernel's register count.
-+@inline function heavy_closure(ρ, θ, q, ::Val{N}) where {N}
-+    terms = ntuple(i -> muladd(θ, ρ^i, q / (i + one(q))), Val(N))
-+    s = zero(θ)
-+    @inbounds for i in 1:N
-+        s = muladd(terms[i], sqrt(abs(terms[N - i + 1])), s)
-+    end
-+    return s
-+end
-+heavy_8(ρ, θ, q) = heavy_closure(ρ, θ, q, Val(8))
-+heavy_16(ρ, θ, q) = heavy_closure(ρ, θ, q, Val(16))
-+heavy_24(ρ, θ, q) = heavy_closure(ρ, θ, q, Val(24))
-+heavy_32(ρ, θ, q) = heavy_closure(ρ, θ, q, Val(32))
-+light(ρ, θ, q) = ρ + 1
++        ᶜρ = @. FT(1.2) * exp(-(ᶜz) / FT(8000))
++        ᶠw = @. FT(25) * (FT(0.2) + exp(-(ᶠz) / FT(6000)))
++        ᶜρχ_init = @. ᶜρ * (FT(1.5) + sin(ᶜz / FT(3000)) + FT(0.3) * cos(ᶜz / FT(1700)))
++        Δt = FT(300)
 +
-+# Limits wide enough that the compiler, not the filters, decides
-+const OPEN = (; max_warps = 64, max_shed = 256, growth_pct = 1000, slack = 4096)
-+
-+function with_policy(body, on, limits = ext.AUTO_REGISTER_CAP_LIMITS[])
-+    saved = (ext.AUTO_REGISTER_CAP[], ext.AUTO_REGISTER_CAP_LIMITS[])
-+    ext.AUTO_REGISTER_CAP[] = on
-+    ext.AUTO_REGISTER_CAP_LIMITS[] = limits
-+    empty!(ext.AUTO_REGISTER_CAPS)
-+    try
-+        return body()
-+    finally
-+        (ext.AUTO_REGISTER_CAP[], ext.AUTO_REGISTER_CAP_LIMITS[]) = saved
-+        empty!(ext.AUTO_REGISTER_CAPS)
-+    end
-+end
-+
-+# Registers of the kernel that a broadcast of f launches, and what it wrote
-+function launch(f, fields)
-+    kernel = only(TU.recorded_kernels() do
-+        @. fields.dest = f(fields.ρ, fields.θ, fields.q)
-+    end)
-+    return (CUDA.registers(kernel), Array(parent(fields.dest)))
-+end
-+
-+@testset "a register-heavy broadcast is capped at its band edge" begin
-+    fields = amip_shaped_fields(Float32)
-+    # Which level lands past an edge depends on the toolchain, so one must
-+    capped = map((heavy_8, heavy_16, heavy_24, heavy_32)) do f
-+        (regs, values) = with_policy(() -> launch(f, fields), false)
-+        (capped_regs, capped_values) = with_policy(() -> launch(f, fields), true, OPEN)
-+        # A register cap changes the schedule, not the arithmetic
-+        @test capped_values == values
-+        capped_regs == regs && return false
-+        @test capped_regs <= ext.band_edge_below(regs)
-+        return true
-+    end
-+    @test any(capped)
-+end
-+
-+@testset "the limits decline the kernels they are for" begin
-+    fields = amip_shaped_fields(Float32)
-+    with_policy(false) do
-+        launch(heavy_32, fields)
-+        @test isempty(ext.AUTO_REGISTER_CAPS)
-+    end
-+    # Already resident above the default limit of warps
-+    with_policy(true) do
-+        launch(light, fields)
-+        @test only(values(ext.AUTO_REGISTER_CAPS)) === nothing
-+    end
-+    # No edge is close enough
-+    with_policy(true, (; OPEN..., max_shed = 0)) do
-+        foreach(f -> launch(f, fields), (heavy_8, heavy_16, heavy_24, heavy_32))
-+        @test all(isnothing, values(ext.AUTO_REGISTER_CAPS))
-+    end
-+end
-+
-+@testset "a loop that names its own cap keeps it" begin
-+    fields = amip_shaped_fields(Float32)
-+    (dest, ρ) = map(Fields.field_values, (fields.dest, fields.ρ))
-+    with_policy(true, OPEN) do
-+        for cap in (Val(128), Val(:none))
-+            DataLayouts.foreach_point(dest, ρ; maxregs = cap) do dest_point, ρ_point
-+                @inbounds dest_point[] = ρ_point[] + 1
-+            end
-+            @test isempty(ext.AUTO_REGISTER_CAPS)
++        J_h = vec(Array(parent(ᶜJ)))
++        ρ_h = vec(Array(parent(ᶜρ)))
++        ρχ0_h = vec(Array(parent(ᶜρχ_init)))
++        G_h = vec(Array(parent(_face_conductance.(ᶠlg, ᶠw))))
++        lg_bot = ClimaComms.allowscalar(device) do
++            Fields.field_values(ᶠlg)[1]
 +        end
-+        @test Array(parent(fields.dest)) == Array(parent(fields.ρ)) .+ 1
++        lg_top = ClimaComms.allowscalar(device) do
++            Fields.field_values(ᶠlg)[15]
++        end
++
++        flux_cases = (
++            (nothing, nothing),
++            (zero(FT), zero(FT)),
++            (FT(0.75), FT(-0.25)),
++            (Geometry.Covariant3Vector(FT(1e-3)), Geometry.Covariant3Vector(FT(5e-4))),
++            (
++                Geometry.Contravariant3Vector(FT(2e-4)),
++                Geometry.Contravariant3Vector(FT(-1e-4)),
++            ),
++            (Geometry.WVector(FT(0.05)), Geometry.WVector(FT(0.02))),
++        )
++
++        tol = FT == Float32 ? FT(5e-5) : FT(1e-11)
++        for (bf, tf) in flux_cases
++            ᶜρχ = copy(ᶜρχ_init)
++            ᶠjf = Fields.zeros(FT, fspace)
++            ColumnSolvers.implicit_vertical_diffusion!(
++                ᶜρχ,
++                ᶜρ,
++                ᶠw,
++                Δt;
++                bottom_flux = bf,
++                top_flux = tf,
++                face_flux = ᶠjf,
++            )
++
++            jf_bot = ColumnSolvers.extensive_face_flux(bf, lg_bot)
++            jf_top = ColumnSolvers.extensive_face_flux(tf, lg_top)
++            ref = _dense_diffusion_reference(ρχ0_h, ρ_h, J_h, G_h, Δt, jf_bot, jf_top)
++            got = vec(Array(parent(ᶜρχ)))
++            @test got ≈ ref rtol = tol atol = tol
++
++            # The face-flux output holds the prescribed boundary fluxes, and its
++            # divergence is the realized update.
++            jf_h = vec(Array(parent(ᶠjf)))
++            @test jf_h[1] == FT(jf_bot)
++            @test jf_h[end] == FT(jf_top)
++            @test got ≈ ρχ0_h .- (Δt ./ J_h) .* diff(jf_h) rtol = 20 * eps(FT)
++
++            m0 = sum(Float64.(J_h) .* Float64.(ρχ0_h))
++            m1 = sum(Float64.(J_h) .* Float64.(got))
++            expected_dm = Float64(Δt) * (Float64(jf_bot) - Float64(jf_top))
++            @test abs((m1 - m0) - expected_dm) <=
++                  200 * eps(FT) * (abs(m0) + abs(expected_dm))
++        end
++
++        # At diffusion number Δt G / (J ρ) ≈ 530, with grid-scale structure in
++        # χ, the update stays at rounding level. Without the refinement solve,
++        # the Float32 error is 2e-5 with Thomas elimination and 2e-3 with PCR;
++        # with it, below 1e-7.
++        ᶜodd = similar(ᶜρ)
++        odd_h = reshape(FT[isodd(k) ? FT(0.1) : zero(FT) for k in 1:14], :, 1)
++        parent(ᶜodd) .= ClimaComms.array_type(device)(odd_h)
++        ᶜρχ_rough = @. ᶜρ * (FT(1.5) + sin(ᶜz / FT(3000))) + ᶜρ * ᶜodd
++        ᶠw_stiff = @. FT(1e4) * ᶠw
++        G_stiff_h = vec(Array(parent(_face_conductance.(ᶠlg, ᶠw_stiff))))
++        ρχ_rough_h = vec(Array(parent(ᶜρχ_rough)))
++        ColumnSolvers.implicit_vertical_diffusion!(ᶜρχ_rough, ᶜρ, ᶠw_stiff, Δt)
++        ref = _dense_diffusion_reference(ρχ_rough_h, ρ_h, J_h, G_stiff_h, Δt, 0, 0)
++        @test vec(Array(parent(ᶜρχ_rough))) ≈ ref rtol = FT == Float32 ? 1e-6 : 1e-11
++
++        # A constant specific scalar χ is preserved at diffusion number 10^6.
++        ᶜχ_const = @. ᶜρ * FT(2.75)
++        ᶠw_huge = @. FT(1e6) * ᶠw
++        ColumnSolvers.implicit_vertical_diffusion!(ᶜχ_const, ᶜρ, ᶠw_huge, Δt)
++        @test Array(parent(@. ᶜχ_const / ᶜρ)) ≈ fill(FT(2.75), 14) rtol = 50 * eps(FT)
++
++        # Edge case nz == 1.
++        cspace1, fspace1 = TU.ColumnFiniteDifferenceSpaces(FT; zelem = 1, context)
++        ᶜρ1 = fill(FT(1.1), cspace1)
++        ᶜρχ1 = fill(FT(2.2), cspace1)
++        ᶠw1 = fill(FT(10), fspace1)
++        ColumnSolvers.implicit_vertical_diffusion!(
++            ᶜρχ1,
++            ᶜρ1,
++            ᶠw1,
++            FT(60);
++            bottom_flux = FT(0.5),
++            top_flux = FT(-0.25),
++        )
++        J1 = vec(Array(parent(Fields.local_geometry_field(cspace1).J)))[1]
++        @test vec(Array(parent(ᶜρχ1)))[1] ≈ FT(2.2) + FT(60) * FT(0.75) / J1 rtol =
++            20 * eps(FT)
++    end
++
++    @testset "3D terrain sphere: multi-tracer chunking, horizontal Field BCs ($FT)" for FT in
++                                                                                        (
++        Float32,
++        Float64,
++    )
++        cspace = TU.CenterExtrudedFiniteDifferenceSpace(
++            FT;
++            zelem = 16,
++            helem = 2,
++            topography = true,
++            context,
++        )
++        fspace = Spaces.face_space(cspace)
++        hspace = Spaces.horizontal_space(cspace)
++        ᶜz = Fields.coordinate_field(cspace).z
++        ᶠz = Fields.coordinate_field(fspace).z
++        ᶜJ = Fields.local_geometry_field(cspace).J
++        ᶠlg = Fields.local_geometry_field(fspace)
++
++        ᶜρ = @. FT(1.2) * exp(-(ᶜz) / FT(7500))
++        ᶠw = @. FT(15) * (FT(0.1) + exp(-(ᶠz) / FT(5000)))
++        Δt = FT(120)
++
++        # 9 tracers exercise inner chunking (F64: 4+4+1) and outer chunking of
++        # more than 8 (8+1).
++        ρχ0s = ntuple(9) do i
++            fi = FT(i)
++            @. ᶜρ * (FT(0.5) * fi + sin(ᶜz / FT(2500) + fi))
++        end
++        lat = Fields.coordinate_field(hspace).lat
++        bot_field = @. FT(0.1) + FT(0.05) * cosd(lat)
++        top_field = @. Geometry.Covariant3Vector(FT(-1e-4) * sind(lat))
++        bot_bcs = (
++            nothing,
++            FT(0.2),
++            bot_field,
++            Geometry.Covariant3Vector(FT(2e-4)),
++            nothing,
++            FT(-0.1),
++            bot_field,
++            nothing,
++            FT(0.05),
++        )
++        top_bcs = (
++            nothing,
++            FT(-0.05),
++            top_field,
++            nothing,
++            FT(0.1),
++            top_field,
++            nothing,
++            FT(0.02),
++            nothing,
++        )
++
++        # The batched multi-tracer solve agrees with single-tracer solves.
++        # Tracers 1 and 5 add their face fluxes to `ᶠjf_a`, tracer 9 (second
++        # outer batch) to `ᶠjf_b`, and the others have no flux output.
++        ρχs_batched = map(copy, ρχ0s)
++        ᶠjf_a = Fields.zeros(FT, fspace)
++        ᶠjf_b = Fields.zeros(FT, fspace)
++        jf_outs =
++            (ᶠjf_a, nothing, nothing, nothing, ᶠjf_a, nothing, nothing, nothing, ᶠjf_b)
++        ColumnSolvers.implicit_vertical_diffusion!(
++            ρχs_batched,
++            ᶜρ,
++            ᶠw,
++            Δt;
++            bottom_flux = bot_bcs,
++            top_flux = top_bcs,
++            face_flux = jf_outs,
++        )
++        tol = FT == Float32 ? FT(5e-5) : FT(1e-11)
++        ᶠjf_a_ref = Fields.zeros(FT, fspace)
++        ᶠjf_b_ref = Fields.zeros(FT, fspace)
++        jf_refs = (
++            ᶠjf_a_ref, nothing, nothing, nothing, ᶠjf_a_ref, nothing, nothing, nothing,
++            ᶠjf_b_ref,
++        )
++        for i in 1:9
++            ᶜsingle = copy(ρχ0s[i])
++            ColumnSolvers.implicit_vertical_diffusion!(
++                ᶜsingle,
++                ᶜρ,
++                ᶠw,
++                Δt;
++                bottom_flux = bot_bcs[i],
++                top_flux = top_bcs[i],
++                face_flux = jf_refs[i],
++            )
++            @test Array(parent(ρχs_batched[i])) ≈ Array(parent(ᶜsingle)) rtol = tol atol =
++                tol
++        end
++        jf_scale = maximum(abs, Array(parent(ᶠjf_a_ref)))
++        @test jf_scale > 0
++        @test Array(parent(ᶠjf_a)) ≈ Array(parent(ᶠjf_a_ref)) rtol = tol atol =
++            tol * jf_scale
++        @test Array(parent(ᶠjf_b)) ≈ Array(parent(ᶠjf_b_ref)) rtol = tol atol =
++            tol * jf_scale
++
++        # One accumulator for all tracers of a tuple receives the sum of their
++        # fluxes, and adds to its content on every call.
++        ρχ_pair = (copy(ρχ0s[1]), copy(ρχ0s[5]))
++        ᶠjf_sum = copy(ᶠjf_a_ref)
++        ColumnSolvers.implicit_vertical_diffusion!(
++            ρχ_pair,
++            ᶜρ,
++            ᶠw,
++            Δt;
++            bottom_flux = (bot_bcs[1], bot_bcs[5]),
++            top_flux = (top_bcs[1], top_bcs[5]),
++            face_flux = ᶠjf_sum,
++        )
++        @test Array(parent(ᶠjf_sum)) ≈ 2 .* Array(parent(ᶠjf_a_ref)) rtol = tol atol =
++            tol * jf_scale
++        @test_throws ArgumentError ColumnSolvers.implicit_vertical_diffusion!(
++            copy(ρχ0s[1]),
++            ᶜρ,
++            ᶠw,
++            Δt;
++            face_flux = copy(ᶜρ),
++        )
++
++        # Empty tuple is a no-op; mismatched arguments throw ArgumentError.
++        @test ColumnSolvers.implicit_vertical_diffusion!((), ᶜρ, ᶠw, Δt) === nothing
++        @test_throws ArgumentError ColumnSolvers.implicit_vertical_diffusion!(
++            (copy(ρχ0s[1]), copy(ρχ0s[2])),
++            ᶜρ,
++            ᶠw,
++            Δt;
++            bottom_flux = (nothing,),
++        )
++        @test_throws ArgumentError ColumnSolvers.implicit_vertical_diffusion!(
++            copy(ρχ0s[1]),
++            ᶠw,
++            ᶠw,
++            Δt,
++        )
 +    end
 +end
+diff --git a/ClimaCore.jl-mod/test/ColumnSolvers/unit_column_transport.jl b/ClimaCore.jl-mod/test/ColumnSolvers/unit_column_transport.jl
+new file mode 100644
+index 0000000..a59cfc2
+--- /dev/null
++++ b/ClimaCore.jl-mod/test/ColumnSolvers/unit_column_transport.jl
+@@ -0,0 +1,449 @@
++# Implicit donor-cell vertical transport conserves the column integral
++# `∑ J ρχ`, preserves a constant `χ`, agrees with a dense solve of the same
++# backward-Euler system, and with the FCT limiter creates no new extrema.
++# Mass-weighted column projection and top-down integration keep `Float32`
++# accuracy in a stratified 60 km column.
++using Test
++import ClimaComms
++ClimaComms.@import_required_backends
++import ClimaCore
++import ClimaCore: DataLayouts, Spaces, Fields, Geometry, Operators, ColumnSolvers
++
++@isdefined(TU) || include(
++    joinpath(pkgdir(ClimaCore), "test", "TestUtilities", "TestUtilities.jl"),
++)
++import .TestUtilities as TU
++
++function _consistent_rho0(ρ_new, ᶠmass_flux, Δt)
++    cspace = axes(ρ_new)
++    fspace = Spaces.face_space(cspace)
++    FT = Spaces.undertype(cspace)
++    ᶜJ = Fields.local_geometry_field(cspace).J
++    ᶠlg = Fields.local_geometry_field(fspace)
++    ᶠset_zero = Operators.SetBoundaryOperator(;
++        bottom = Operators.SetValue(zero(FT)),
++        top = Operators.SetValue(zero(FT)),
++    )
++    ᶜbot = Operators.BottomBiasedF2C()
++    ᶜtop = Operators.TopBiasedF2C()
++    ᶠJF = @. ᶠset_zero(ColumnSolvers.extensive_face_flux(ᶠmass_flux, ᶠlg))
++    return @. ρ_new + (convert(FT, Δt) / ᶜJ) * (ᶜtop(ᶠJF) - ᶜbot(ᶠJF))
++end
++
++function _dense_donor_reference(ρχ_in, ρ_new, J, JF, Δt)
++    nz = length(ρ_new)
++    A = zeros(Float64, nz, nz)
++    for k in 1:nz
++        s_k = Float64(Δt) / Float64(J[k])
++        JF_top = Float64(JF[k + 1])
++        JF_bot = Float64(JF[k])
++        A[k, k] = Float64(ρ_new[k]) + s_k * (max(JF_top, 0.0) + max(-JF_bot, 0.0))
++        k > 1 && (A[k, k - 1] = -s_k * max(JF_bot, 0.0))
++        k < nz && (A[k, k + 1] = -s_k * max(-JF_top, 0.0))
++    end
++    return A \ Float64.(ρχ_in)
++end
++
++@testset "ColumnSolvers implicit vertical transport" begin
++    device = ClimaComms.device()
++    context = ClimaComms.context(device)
++
++    @testset "projection & integration: 79-level 60 km stratified column ($FT)" for FT in (
++        Float32,
++        Float64,
++    )
++        cspace, fspace = TU.ColumnFiniteDifferenceSpaces(
++            FT;
++            zelem = 79,
++            z_max = 60e3,
++            h_scale = 8e3,
++            context,
++        )
++        ᶜz = Fields.coordinate_field(cspace).z
++        ᶠz = Fields.coordinate_field(fspace).z
++        ᶜJ = Fields.local_geometry_field(cspace).J
++        ᶠJ = Fields.local_geometry_field(fspace).J
++
++        ᶜρ = @. FT(1.2) * exp(-(ᶜz) / FT(7500))
++        ᶠset_zero = Operators.SetBoundaryOperator(;
++            bottom = Operators.SetValue(zero(FT)),
++            top = Operators.SetValue(zero(FT)),
++        )
++        ᶠJF_true = @. ᶠset_zero(
++            FT(1.2) * exp(-(ᶠz) / FT(7500)) * sin(FT(π) * ᶠz / FT(60e3)) * FT(0.5),
++        )
++        ᶜbot = Operators.BottomBiasedF2C()
++        ᶜtop = Operators.TopBiasedF2C()
++        # Exact flux divergence D = -(JF_top - JF_bot) / J plus an unprojected
++        # bias α_true * ρ.
++        α_true = FT(1.5e-5)
++        ᶜD = @. -(ᶜtop(ᶠJF_true) - ᶜbot(ᶠJF_true)) / ᶜJ + α_true * ᶜρ
++
++        # 1. Projection coefficient matches α_true.
++        α_field = Fields.level(similar(ᶜρ), 1)
++        ColumnSolvers.project_column_flux_divergence!(α_field, ᶜD, ᶜρ)
++        α_got = Array(parent(α_field))[1]
++        @test α_got ≈ α_true rtol = FT == Float32 ? FT(2e-4) : FT(1e-11)
++
++        # 2. Scalar extensive flux integration recovers ᶠJF_true on all levels.
++        ᶠJF_got = similar(ᶠJF_true)
++        ColumnSolvers.integrate_column_mass_flux!(ᶠJF_got, ᶜD, ᶜρ)
++        JF_true_h = vec(Array(parent(ᶠJF_true)))
++        JF_got_h = vec(Array(parent(ᶠJF_got)))
++        @test JF_got_h[1] == zero(FT)
++        @test JF_got_h[end] == zero(FT)
++        @test JF_got_h ≈ JF_true_h rtol = FT == Float32 ? FT(5e-4) : FT(1e-11)
++
++        # 3. Contravariant3Vector integration satisfies J * u³ == JF.
++        ᶠmass_flux_ct3 = Fields.Field(Geometry.Contravariant3Vector{FT}, fspace)
++        ColumnSolvers.integrate_column_mass_flux!(ᶠmass_flux_ct3, ᶜD, ᶜρ)
++        ᶠlg = Fields.local_geometry_field(fspace)
++        ᶠJF_from_ct3 = @. ColumnSolvers.extensive_face_flux(ᶠmass_flux_ct3, ᶠlg)
++        @test Array(parent(ᶠJF_from_ct3)) ≈ Array(parent(ᶠJF_got)) rtol = 20 * eps(FT)
++    end
++
++    @testset "donor-cell dense parity ($FT)" for FT in (Float32, Float64)
++        cspace, fspace =
++            TU.ColumnFiniteDifferenceSpaces(FT; zelem = 20, h_scale = 5e3, context)
++        ᶜz = Fields.coordinate_field(cspace).z
++        ᶠz = Fields.coordinate_field(fspace).z
++        ᶜJ = Fields.local_geometry_field(cspace).J
++        ᶠset_zero = Operators.SetBoundaryOperator(;
++            bottom = Operators.SetValue(zero(FT)),
++            top = Operators.SetValue(zero(FT)),
++        )
++        ᶜρ_new = @. FT(1.2) * exp(-(ᶜz) / FT(8000))
++        ᶠJF = @. ᶠset_zero(
++            FT(1.2) * exp(-(ᶠz) / FT(8000)) * sin(FT(2π) * ᶠz / FT(20e3)) * FT(2.0),
++        )
++        Δt = FT(60)
++        ᶜρ0 = _consistent_rho0(ᶜρ_new, ᶠJF, Δt)
++        ᶜρχ0 = @. ᶜρ0 * (FT(1.0) + FT(0.5) * cos(ᶜz / FT(3000)))
++        ᶜρχ = copy(ᶜρχ0)
++
++        ColumnSolvers.implicit_vertical_transport!(
++            ᶜρχ,
++            ᶜρ_new,
++            ᶠJF,
++            Δt;
++            order = Val(:first_order),
++        )
++        χL_ref = _dense_donor_reference(
++            vec(Array(parent(ᶜρχ0))),
++            vec(Array(parent(ᶜρ_new))),
++            vec(Array(parent(ᶜJ))),
++            vec(Array(parent(ᶠJF))),
++            Δt,
++        )
++        χL_got = vec(Array(parent(@. ᶜρχ / ᶜρ_new)))
++        @test χL_got ≈ FT.(χL_ref) rtol = FT == Float32 ? FT(5e-5) : FT(1e-11)
++    end
++
++    @testset "constant preservation (χ ≡ 1) on $FT" for FT in (Float32, Float64)
++        cspace, fspace =
++            TU.ColumnFiniteDifferenceSpaces(FT; zelem = 24, h_scale = 5e3, context)
++        ᶜz = Fields.coordinate_field(cspace).z
++        ᶠz = Fields.coordinate_field(fspace).z
++        ᶜρ_new = @. FT(1.2) * exp(-(ᶜz) / FT(8000))
++        ᶠset_zero = Operators.SetBoundaryOperator(;
++            bottom = Operators.SetValue(zero(FT)),
++            top = Operators.SetValue(zero(FT)),
++        )
++        ᶠJF = @. ᶠset_zero(
++            FT(1.2) * exp(-(ᶠz) / FT(8000)) * sin(FT(π) * ᶠz / FT(20e3)) * FT(3.0),
++        )
++        Δt = FT(45)
++        ᶜρ0 = _consistent_rho0(ᶜρ_new, ᶠJF, Δt)
++        tol = FT == Float32 ? FT(5e-5) : FT(1e-11)
++
++        for mode in (Val(:none), Val(:first_order), Val(:third_order), Val(:fct))
++            ᶜρχ = copy(ᶜρ0)
++            ColumnSolvers.implicit_vertical_transport!(
++                ᶜρχ,
++                ᶜρ_new,
++                ᶠJF,
++                Δt;
++                order = mode,
++                nonneg = Val(true),
++            )
++            @test Array(parent(ᶜρχ)) ≈ Array(parent(ᶜρ_new)) rtol = tol atol = tol
++        end
++    end
++
++    @testset "conservation, chunking & multi-tracer parity: 3D terrain sphere ($FT)" for FT in
++                                                                                         (
++        Float32,
++        Float64,
++    )
++        cspace = TU.CenterExtrudedFiniteDifferenceSpace(
++            FT;
++            zelem = 16,
++            helem = 2,
++            topography = true,
++            context,
++        )
++        fspace = Spaces.face_space(cspace)
++        ᶜz = Fields.coordinate_field(cspace).z
++        ᶠz = Fields.coordinate_field(fspace).z
++        ᶜJ = Fields.local_geometry_field(cspace).J
++        ᶠJ = Fields.local_geometry_field(fspace).J
++
++        ᶜρ_new = @. FT(1.2) * exp(-(ᶜz) / FT(7500))
++        ᶠset_zero = Operators.SetBoundaryOperator(;
++            bottom = Operators.SetValue(zero(FT)),
++            top = Operators.SetValue(zero(FT)),
++        )
++        ᶠJF = @. ᶠset_zero(
++            FT(1.2) * exp(-(ᶠz) / FT(7500)) * sin(FT(2π) * ᶠz / FT(15e3)) * FT(2.0),
++        )
++        ᶠmass_flux_ct3 = @. Geometry.Contravariant3Vector(ᶠJF / ᶠJ)
++        Δt = FT(60)
++        ᶜρ0 = _consistent_rho0(ᶜρ_new, ᶠmass_flux_ct3, Δt)
++
++        # 9 tracers exercise inner chunking (F64: 4+4+1) and outer chunking of
++        # more than 8 (8+1).
++        ρχ0s = ntuple(9) do i
++            fi = FT(i)
++            @. ᶜρ0 * (FT(1e-3) + FT(2e-3) * exp(-((ᶜz - FT(1500) * fi) / FT(3000))^2))
++        end
++        nonnegs = (
++            Val(false),
++            Val(true),
++            Val(true),
++            Val(false),
++            Val(true),
++            Val(true),
++            Val(false),
++            Val(true),
++            Val(true),
++        )
++        tol = FT == Float32 ? FT(5e-5) : FT(1e-11)
++
++        for mode in (Val(:none), Val(:first_order), Val(:third_order), Val(:fct))
++            ρχs_batched = map(copy, ρχ0s)
++            ColumnSolvers.implicit_vertical_transport!(
++                ρχs_batched,
++                ᶜρ_new,
++                ᶠmass_flux_ct3,
++                Δt;
++                order = mode,
++                nonneg = nonnegs,
++            )
++
++            J_h = reshape(Array(parent(ᶜJ)), 16, :)
++            for i in (1, 5, 9)
++                a0 = reshape(Array(parent(ρχ0s[i])), 16, :)
++                a1 = reshape(Array(parent(ρχs_batched[i])), 16, :)
++                for c in axes(J_h, 2)
++                    m0 = sum(Float64.(J_h[:, c]) .* Float64.(a0[:, c]))
++                    m1 = sum(Float64.(J_h[:, c]) .* Float64.(a1[:, c]))
++                    @test abs(m1 - m0) <= 100 * eps(FT) * abs(m0)
++                end
++
++                # Batched matches single-tracer call.
++                ᶜsingle = copy(ρχ0s[i])
++                ColumnSolvers.implicit_vertical_transport!(
++                    ᶜsingle,
++                    ᶜρ_new,
++                    ᶠmass_flux_ct3,
++                    Δt;
++                    order = mode,
++                    nonneg = nonnegs[i],
++                )
++                @test Array(parent(ρχs_batched[i])) ≈ Array(parent(ᶜsingle)) rtol = tol atol =
++                    tol
++            end
++        end
++    end
++
++    @testset "positivity & monotonicity across Courant 0.1..20 ($FT)" for FT in (
++        Float32,
++        Float64,
++    )
++        cspace, fspace =
++            TU.ColumnFiniteDifferenceSpaces(FT; zelem = 32, z_max = 32, context)
++        ᶜz = Fields.coordinate_field(cspace).z
++        ᶠz = Fields.coordinate_field(fspace).z
++        ᶜρ_new = fill(one(FT), cspace)
++        ᶠset_zero = Operators.SetBoundaryOperator(;
++            bottom = Operators.SetValue(zero(FT)),
++            top = Operators.SetValue(zero(FT)),
++        )
++        for cfl in (FT(0.1), FT(0.8), FT(2.5), FT(8.0), FT(20.0))
++            ᶠJF = @. ᶠset_zero(cfl * sin(FT(π) * ᶠz / FT(32)))
++            Δt = one(FT)
++            ᶜρ0 = _consistent_rho0(ᶜρ_new, ᶠJF, Δt)
++            # Ensure ρ0 > 0 by shifting ρ_new upward if needed.
++            ρ_shift = max(zero(FT), -minimum(Array(parent(ᶜρ0))) + FT(0.5))
++            ᶜρ_use = @. ᶜρ_new + ρ_shift
++            ᶜρ0_use = _consistent_rho0(ᶜρ_use, ᶠJF, Δt)
++            # Step-function profile in [0, 1].
++            ᶜχ0 = @. ifelse((ᶜz >= FT(8)) & (ᶜz <= FT(16)), one(FT), zero(FT))
++            ᶜρχ = @. ᶜρ0_use * ᶜχ0
++            ColumnSolvers.implicit_vertical_transport!(
++                ᶜρχ,
++                ᶜρ_use,
++                ᶠJF,
++                Δt;
++                order = Val(:fct),
++                nonneg = Val(true),
++            )
++            χ_new = Array(parent(@. ᶜρχ / ᶜρ_use))
++            @test minimum(χ_new) >= -20 * eps(FT)
++            @test maximum(χ_new) <= one(FT) + 20 * eps(FT)
++        end
++    end
++
++    @testset "3rd-order spatial convergence (:third_order and :fct)" begin
++        FT = Float64
++        errs_3rd = Float64[]
++        errs_fct = Float64[]
++        # Smooth monotone profile `χ(z) = 0.5 + 0.4 * tanh((z - 0.5) / 0.15)`
++        # with exact cell averages `χ̄_k = (P(z_{k+1/2}) - P(z_{k-1/2})) / Δz`.
++        # One step of `Δt = 1e-7` isolates the spatial truncation error
++        # `O(Δz³)` from the backward-Euler `O(Δt)` error. The profile is
++        # monotone, so `:third_order` and `:fct` both converge at 3rd order.
++        w_prof = 0.15
++        χ_exact_fn(z) = 0.5 + 0.4 * tanh((z - 0.5) / w_prof)
++        P_exact_fn(z) = 0.5 * z + 0.4 * w_prof * log(cosh((z - 0.5) / w_prof))
++        u = 1.0
++        Δt = 1e-7
++        for nz in (32, 64, 128)
++            cspace, fspace =
++                TU.ColumnFiniteDifferenceSpaces(FT; zelem = nz, z_max = 1.0, context)
++            ᶜz = Fields.coordinate_field(cspace).z
++            ᶠz = Fields.coordinate_field(fspace).z
++            z_f = vec(Array(parent(ᶠz)))
++            χ_init_h = [
++                (P_exact_fn(z_f[k + 1]) - P_exact_fn(z_f[k])) / (z_f[k + 1] - z_f[k])
++                for
++                k in 1:nz
++            ]
++            tend_exact_h = [
++                -u * (χ_exact_fn(z_f[k + 1]) - χ_exact_fn(z_f[k])) /
++                (z_f[k + 1] - z_f[k]) for k in 1:nz
++            ]
++
++            ᶜρ = fill(1.0, cspace)
++            ᶠset_zero = Operators.SetBoundaryOperator(;
++                bottom = Operators.SetValue(0.0),
++                top = Operators.SetValue(0.0),
++            )
++            ᶠu = fill(u, fspace)
++            ᶠJF = @. ᶠset_zero(ᶠu)
++
++            ᶜρχ_3rd = similar(ᶜρ)
++            copyto!(parent(ᶜρχ_3rd), reshape(χ_init_h, size(parent(ᶜρχ_3rd))))
++            ᶜρχ_fct = copy(ᶜρχ_3rd)
++
++            ColumnSolvers.implicit_vertical_transport!(
++                ᶜρχ_3rd,
++                ᶜρ,
++                ᶠJF,
++                Δt;
++                order = Val(:third_order),
++            )
++            ColumnSolvers.implicit_vertical_transport!(
++                ᶜρχ_fct,
++                ᶜρ,
++                ᶠJF,
++                Δt;
++                order = Val(:fct),
++                nonneg = Val(true),
++            )
++
++            # Interior cells away from the zero-flux boundary layers.
++            mask_int = [0.2 < z < 0.8 for z in vec(Array(parent(ᶜz)))]
++            t3 = (vec(Array(parent(ᶜρχ_3rd))) .- χ_init_h) ./ Δt
++            tf = (vec(Array(parent(ᶜρχ_fct))) .- χ_init_h) ./ Δt
++            e3 = sqrt(sum(abs2, t3[mask_int] .- tend_exact_h[mask_int]) / count(mask_int))
++            ef = sqrt(sum(abs2, tf[mask_int] .- tend_exact_h[mask_int]) / count(mask_int))
++            push!(errs_3rd, e3)
++            push!(errs_fct, ef)
++        end
++        @test log2(errs_3rd[1] / errs_3rd[2]) > 2.85
++        @test log2(errs_3rd[2] / errs_3rd[3]) > 2.92
++        @test log2(errs_fct[1] / errs_fct[2]) > 2.85
++        @test log2(errs_fct[2] / errs_fct[3]) > 2.92
++    end
++
++    @testset "edge cases & argument validation" begin
++        FT = Float64
++        cspace1, fspace1 = TU.ColumnFiniteDifferenceSpaces(FT; zelem = 1, context)
++        ᶜρ1 = fill(1.5, cspace1)
++        ᶜρχ1 = fill(3.0, cspace1)
++        ᶠF1 = fill(0.2, fspace1)
++        for mode in (Val(:none), Val(:first_order), Val(:third_order), Val(:fct))
++            ᶜx = copy(ᶜρχ1)
++            ColumnSolvers.implicit_vertical_transport!(ᶜx, ᶜρ1, ᶠF1, 10.0; order = mode)
++            @test Array(parent(ᶜx)) == Array(parent(ᶜρχ1))
++        end
++
++        @test ColumnSolvers.implicit_vertical_transport!((), ᶜρ1, ᶠF1, 10.0) === nothing
++        @test_throws ArgumentError ColumnSolvers.implicit_vertical_transport!(
++            ᶜρχ1,
++            ᶜρ1,
++            ᶠF1,
++            10.0;
++            order = Val(:invalid),
++        )
++        @test_throws ArgumentError ColumnSolvers.implicit_vertical_transport!(
++            ᶜρχ1,
++            ᶜρ1,
++            ᶠF1,
++            10.0;
++            nonneg = Val(:bad),
++        )
++        @test_throws ArgumentError ColumnSolvers.implicit_vertical_transport!(
++            (ᶜρχ1, ᶜρχ1),
++            ᶜρ1,
++            ᶠF1,
++            10.0;
++            nonneg = (Val(true),),
++        )
++
++        # Converging vertical fluxes with c_bot = c_top = 0.5 yield ρ0 == 0 at
++        # the convergence cell; FCT stays finite, nonnegative, and
++        # conservative.
++        for FTc in (Float32, Float64)
++            cspace_c, fspace_c = TU.ColumnFiniteDifferenceSpaces(FTc; zelem = 5, context)
++            ᶜρ_c = fill(FTc(1.0), cspace_c)
++            ᶜJ_c = Fields.local_geometry_field(cspace_c).J
++            dz_c = Array(parent(ᶜJ_c))[3]
++            ᶠF_c = Fields.zeros(FTc, fspace_c)
++            f_arr = Array(parent(ᶠF_c))
++            f_arr[3] = FTc(0.5) * dz_c
++            f_arr[4] = -FTc(0.5) * dz_c
++            copyto!(parent(ᶠF_c), f_arr)
++            ᶜq1 = fill(FTc(0.2), cspace_c)
++            ᶜq2 = fill(FTc(0.4), cspace_c)
++            m1_0 = sum(ᶜq1)
++            m2_0 = sum(ᶜq2)
++            ColumnSolvers.implicit_vertical_transport!(
++                ᶜq1,
++                ᶜρ_c,
++                ᶠF_c,
++                FTc(1.0);
++                order = Val(:fct),
++                nonneg = Val(true),
++            )
++            @test all(isfinite, Array(parent(ᶜq1)))
++            @test minimum(Array(parent(ᶜq1))) >= zero(FTc)
++            @test isapprox(sum(ᶜq1), m1_0; rtol = 100 * eps(FTc))
++
++            ᶜq1b = fill(FTc(0.2), cspace_c)
++            ColumnSolvers.implicit_vertical_transport!(
++                (ᶜq1b, ᶜq2),
++                ᶜρ_c,
++                ᶠF_c,
++                FTc(1.0);
++                order = Val(:fct),
++                nonneg = Val(true),
++            )
++            @test all(isfinite, Array(parent(ᶜq1b)))
++            @test all(isfinite, Array(parent(ᶜq2)))
++            @test minimum(Array(parent(ᶜq1b))) >= zero(FTc)
++            @test isapprox(sum(ᶜq2), m2_0; rtol = 100 * eps(FTc))
++        end
++    end
++end
+diff --git a/ClimaCore.jl/test/Operators/finitedifference/allocs_fd_ops.jl b/ClimaCore.jl-mod/test/Operators/finitedifference/allocs_fd_ops.jl
+index 19216b2..656a634 100644
+--- a/ClimaCore.jl/test/Operators/finitedifference/allocs_fd_ops.jl
++++ b/ClimaCore.jl-mod/test/Operators/finitedifference/allocs_fd_ops.jl
+@@ -2,7 +2,7 @@ using Test
+ import ClimaComms
+ ClimaComms.@import_required_backends
+ import ClimaCore
+-import ClimaCore: Fields, Spaces, Operators, Geometry
++import ClimaCore: DataLayouts, Fields, Spaces, Operators, Geometry
+ 
+ @isdefined(TU) || include(
+     joinpath(pkgdir(ClimaCore), "test", "TestUtilities", "TestUtilities.jl"),
+@@ -29,6 +29,39 @@ setvalue_chain3!(dest, f, gradc2f, divf2c) =
+ setvalue_upwind!(dest, w, f, upwindc2f, interpc2f, interpf2c, divf2c) =
+     (@. dest = divf2c(upwindc2f(interpc2f(interpf2c(w)), interpf2c(interpc2f(f)))); nothing)
+ 
++function fct_fused_step!(
++    ᶜρχ_out,
++    ᶜχL,
++    ᶜχ0,
++    ᶜρ_new,
++    ᶜJ,
++    ᶠJF,
++    ᶠdt_JF_wC,
++    ᶠc_face,
++    ::Val{NN},
++) where {NN}
++    DataLayouts.foreach_column(
++        ᶜρχ_out,
++        ᶜχL,
++        ᶜχ0,
++        ᶜρ_new,
++        ᶜJ,
++        ᶠJF,
++        ᶠdt_JF_wC,
++        ᶠc_face;
++        mask = Spaces.get_mask(axes(ᶜχL)),
++    ) do ᶜρχ_out, ᶜχL, ᶜχ0, ᶜρ_new, ᶜJ, ᶠJF, ᶠdt_JF_wC, ᶠc_face
++        ᶠupw3 = Operators.Upwind3rdOrderFaceIncrementC2F()
++        ᶜfct_ratios = Operators.FCTCellRatios{NN}()
++        ᶜfct_update = Operators.FCTAntidiffusiveUpdate()
++        ᶜmass = @. ᶜJ * ᶜρ_new
++        ᶠA = @. ᶠdt_JF_wC * ᶠupw3(ᶠJF, ᶜχL, ᶜJ)
++        ᶜR = @. ᶜfct_ratios(ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face)
++        @. ᶜρχ_out = ᶜfct_update(ᶜρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR)
++        return nothing
++    end
++end
++
+ @testset "FD stencil broadcasts do not allocate" begin
+     TU.@test_precisions FT begin
+         cspace = TU.ColumnCenterFiniteDifferenceSpace(FT)
+@@ -90,5 +123,29 @@ setvalue_upwind!(dest, w, f, upwindc2f, interpc2f, interpf2c, divf2c) =
+                 divf2c,
+             )
+         end
++
++        ᶜz_h = Fields.coordinate_field(hcspace).z
++        ᶠz_h = Fields.coordinate_field(Spaces.face_space(hcspace)).z
++        ᶜχL_h = @. max(zero(FT), sin(ᶜz_h / FT(1500)))
++        ᶜχ0_h = @. max(zero(FT), cos(ᶜz_h / FT(1700)))
++        ᶠset_zero = Operators.SetBoundaryOperator(;
++            bottom = Operators.SetValue(zero(FT)),
++            top = Operators.SetValue(zero(FT)),
++        )
++        ᶠJF_h = @. ᶠset_zero(FT(0.4) * sin(ᶠz_h / FT(2000)))
++        ᶠc_face_h = @. abs(ᶠJF_h) * FT(2)
++        ᶠdt_JF_wC_h =
++            @. FT(10) * ᶠJF_h * ifelse(ᶠc_face_h > one(FT), inv(ᶠc_face_h), one(FT))
++        TU.@test_zero_allocations fct_fused_step!(
++            hdest,
++            ᶜχL_h,
++            ᶜχ0_h,
++            ρ,
++            J,
++            ᶠJF_h,
++            ᶠdt_JF_wC_h,
++            ᶠc_face_h,
++            Val(true),
++        )
+     end
+ end
+diff --git a/ClimaCore.jl-mod/test/Operators/finitedifference/unit_fct_operators.jl b/ClimaCore.jl-mod/test/Operators/finitedifference/unit_fct_operators.jl
+new file mode 100644
+index 0000000..2f48563
+--- /dev/null
++++ b/ClimaCore.jl-mod/test/Operators/finitedifference/unit_fct_operators.jl
+@@ -0,0 +1,154 @@
++# The stretched-grid third-order upwind increment reconstructs the face values
++# of a cell-averaged quadratic exactly away from boundaries, and the Zalesak FCT
++# update conserves `∑ J ρχ` and keeps a nonnegative tracer nonnegative.
++using Test
++import ClimaComms
++ClimaComms.@import_required_backends
++import ClimaCore
++import ClimaCore: DataLayouts, Spaces, Fields, Geometry, Operators
++
++@isdefined(TU) || include(
++    joinpath(pkgdir(ClimaCore), "test", "TestUtilities", "TestUtilities.jl"),
++)
++import .TestUtilities as TU
++
++function _fct_fused_step!(
++    ᶜρχ_out,
++    ᶜχL,
++    ᶜχ0,
++    ᶜρ_new,
++    ᶜJ,
++    ᶠJF,
++    ᶠdt_JF_wC,
++    ᶠc_face,
++    ::Val{NN},
++) where {NN}
++    DataLayouts.foreach_column(
++        ᶜρχ_out,
++        ᶜχL,
++        ᶜχ0,
++        ᶜρ_new,
++        ᶜJ,
++        ᶠJF,
++        ᶠdt_JF_wC,
++        ᶠc_face;
++        mask = Spaces.get_mask(axes(ᶜχL)),
++    ) do ᶜρχ_out, ᶜχL, ᶜχ0, ᶜρ_new, ᶜJ, ᶠJF, ᶠdt_JF_wC, ᶠc_face
++        ᶠupw3 = Operators.Upwind3rdOrderFaceIncrementC2F()
++        ᶜfct_ratios = Operators.FCTCellRatios{NN}()
++        ᶜfct_update = Operators.FCTAntidiffusiveUpdate()
++        ᶜmass = @. ᶜJ * ᶜρ_new
++        ᶠA = @. ᶠdt_JF_wC * ᶠupw3(ᶠJF, ᶜχL, ᶜJ)
++        ᶜR = @. ᶜfct_ratios(ᶜχL, ᶜχ0, ᶜmass, ᶠA, ᶠc_face)
++        @. ᶜρχ_out = ᶜfct_update(ᶜρ_new, ᶜχL, ᶜJ, ᶠA, ᶜR)
++        return nothing
++    end
++end
++
++@testset "Operators FCT & stretched upwind3" begin
++    device = ClimaComms.device()
++    context = ClimaComms.context(device)
++
++    @testset "Upwind3rdOrderFaceIncrementC2F exact quadratic on stretched 1D grid ($FT)" for FT in
++                                                                                             (
++        Float32,
++        Float64,
++    )
++        cspace, fspace =
++            TU.ColumnFiniteDifferenceSpaces(FT; zelem = 24, h_scale = 4e3, context)
++        ᶜJ = Fields.local_geometry_field(cspace).J
++        ᶠz = Fields.coordinate_field(fspace).z
++        z_f = vec(Array(parent(ᶠz)))
++        nz = length(z_f) - 1
++
++        # Cell-averaged quadratic p(z) = a + b z + c z^2, with primitive
++        # P(z) = a z + b/2 z^2 + c/3 z^3.
++        a, b, c = FT(1.5), FT(-2e-4), FT(3e-8)
++        P(z) = a * z + (b / 2) * z^2 + (c / 3) * z^3
++        p_val(z) = a + b * z + c * z^2
++        χ_cell_h = FT[(P(z_f[k + 1]) - P(z_f[k])) / (z_f[k + 1] - z_f[k]) for k in 1:nz]
++        ᶜχ = similar(ᶜJ)
++        copyto!(parent(ᶜχ), reshape(χ_cell_h, size(parent(ᶜχ))))
++
++        ᶠupw3 = Operators.Upwind3rdOrderFaceIncrementC2F()
++        tol = FT == Float32 ? FT(5e-5) : FT(1e-11)
++
++        # Upward flux: interior faces f = 3:nz have a far-upwind neighbor, so
++        # the quadratic is exact.
++        ᶠJF_pos = fill(FT(1), fspace)
++        ᶠΔ_pos = @. ᶠupw3(ᶠJF_pos, ᶜχ, ᶜJ)
++        Δ_pos_h = vec(Array(parent(ᶠΔ_pos)))
++        @test Δ_pos_h[1] == zero(FT)
++        @test Δ_pos_h[nz + 1] == zero(FT)
++        for f in 3:nz
++            @test χ_cell_h[f - 1] + Δ_pos_h[f] ≈ p_val(z_f[f]) rtol = tol atol = tol
++        end
++        # Boundary-adjacent face f = 2 uses 2-cell linear reconstruction.
++        J_h = vec(Array(parent(ᶜJ)))
++        @test Δ_pos_h[2] ≈ J_h[1] * (χ_cell_h[2] - χ_cell_h[1]) / (J_h[1] + J_h[2]) rtol =
++            tol
++
++        # Downward flux: interior faces f = 2:(nz - 1) have a far-upwind
++        # neighbor.
++        ᶠJF_neg = fill(FT(-1), fspace)
++        ᶠΔ_neg = @. ᶠupw3(ᶠJF_neg, ᶜχ, ᶜJ)
++        Δ_neg_h = vec(Array(parent(ᶠΔ_neg)))
++        @test Δ_neg_h[1] == zero(FT)
++        @test Δ_neg_h[nz + 1] == zero(FT)
++        for f in 2:(nz - 1)
++            @test χ_cell_h[f] + Δ_neg_h[f] ≈ p_val(z_f[f]) rtol = tol atol = tol
++        end
++
++        # Constant field has zero increment everywhere.
++        ᶜconst = fill(FT(3.25), cspace)
++        @test all(iszero, Array(parent(@. ᶠupw3(ᶠJF_pos, ᶜconst, ᶜJ))))
++        @test all(iszero, Array(parent(@. ᶠupw3(ᶠJF_neg, ᶜconst, ᶜJ))))
++
++        # With nz == 1, both faces are boundary faces and return zero.
++        cspace1, fspace1 = TU.ColumnFiniteDifferenceSpaces(FT; zelem = 1, context)
++        ᶠJF1 = fill(FT(1), fspace1)
++        ᶜχ1 = fill(FT(2), cspace1)
++        ᶜJ1 = Fields.local_geometry_field(cspace1).J
++        ᶠΔ1 = @. ᶠupw3(ᶠJF1, ᶜχ1, ᶜJ1)
++        @test all(iszero, Array(parent(ᶠΔ1)))
++    end
++
++    @testset "FCTCellRatios & FCTAntidiffusiveUpdate: conservation and bounds ($FT)" for FT in
++                                                                                         (
++        Float32,
++        Float64,
++    )
++        cspace = TU.CenterExtrudedFiniteDifferenceSpace(FT; zelem = 16, helem = 2, context)
++        fspace = Spaces.face_space(cspace)
++        ᶜz = Fields.coordinate_field(cspace).z
++        ᶠz = Fields.coordinate_field(fspace).z
++        ᶜJ = Fields.local_geometry_field(cspace).J
++
++        ᶜρ_new = @. FT(1.2) * exp(-(ᶜz) / FT(8000))
++        ᶜχL = @. max(zero(FT), sin(ᶜz / FT(1500)))
++        ᶜχ0 = @. max(zero(FT), cos(ᶜz / FT(1700)))
++        ᶠset_zero = Operators.SetBoundaryOperator(;
++            bottom = Operators.SetValue(zero(FT)),
++            top = Operators.SetValue(zero(FT)),
++        )
++        ᶠJF = @. ᶠset_zero(FT(0.4) * sin(ᶠz / FT(2000)))
++        ᶠc_face = @. abs(ᶠJF) * FT(2)
++        ᶠdt_JF_wC = @. FT(10) * ᶠJF * ifelse(ᶠc_face > one(FT), inv(ᶠc_face), one(FT))
++        ᶜρχ_out = similar(ᶜχL)
++
++        _fct_fused_step!(ᶜρχ_out, ᶜχL, ᶜχ0, ᶜρ_new, ᶜJ, ᶠJF, ᶠdt_JF_wC, ᶠc_face, Val(true))
++
++        # Conservation: ∑ J (ρχ_out) == ∑ J (ρ_new * χL) per column.
++        J_h = reshape(Array(parent(ᶜJ)), 16, :)
++        ρ_h = reshape(Array(parent(ᶜρ_new)), 16, :)
++        χL_h = reshape(Array(parent(ᶜχL)), 16, :)
++        out_h = reshape(Array(parent(ᶜρχ_out)), 16, :)
++        for c in axes(J_h, 2)
++            m_in = sum(Float64.(J_h[:, c]) .* Float64.(ρ_h[:, c]) .* Float64.(χL_h[:, c]))
++            m_out = sum(Float64.(J_h[:, c]) .* Float64.(out_h[:, c]))
++            @test abs(m_out - m_in) <= 50 * eps(FT) * max(abs(m_in), one(Float64))
++        end
++        # Nonnegativity with Val(true).
++        @test minimum(out_h) >= -10 * eps(FT)
++    end
++end
+diff --git a/ClimaCore.jl/test/TestUtilities/TestUtilities.jl b/ClimaCore.jl-mod/test/TestUtilities/TestUtilities.jl
+index d7ad0eb..dea0e4b 100644
+--- a/ClimaCore.jl/test/TestUtilities/TestUtilities.jl
++++ b/ClimaCore.jl-mod/test/TestUtilities/TestUtilities.jl
+@@ -251,6 +251,79 @@ function ColumnFaceFiniteDifferenceSpace(
+     return Spaces.FaceFiniteDifferenceSpace(cspace)
+ end
+ 
++#= (center and face spaces of a single column over `[0, z_max]`, uniform or,
++    with a scale height `h_scale`, exponentially stretched) =#
++function ColumnFiniteDifferenceSpaces(
++    ::Type{FT};
++    zelem = 20,
++    z_max = 2e4,
++    h_scale = nothing,
++    context = ClimaComms.SingletonCommsContext(),
++) where {FT}
++    domain = Domains.IntervalDomain(
++        Geometry.ZPoint{FT}(0),
++        Geometry.ZPoint{FT}(z_max);
++        boundary_names = (:bottom, :top),
++    )
++    stretching =
++        isnothing(h_scale) ? Meshes.Uniform() : Meshes.ExponentialStretching(FT(h_scale))
++    mesh = Meshes.IntervalMesh(domain, stretching; nelems = zelem)
++    topology = Topologies.IntervalTopology(
++        ClimaComms.SingletonCommsContext(ClimaComms.device(context)),
++        mesh,
++    )
++    cspace = Spaces.CenterFiniteDifferenceSpace(topology)
++    return cspace, Spaces.FaceFiniteDifferenceSpace(cspace)
++end
++
++#= (center, face, and horizontal spaces of a cubed sphere of Earth's radius with
++    a 30 km deep, exponentially stretched, terrain-following vertical grid over
++    a Gaussian mountain of height `z_sfc_max`) =#
++function StretchedTerrainSphereSpaces(
++    ::Type{FT};
++    context = ClimaComms.SingletonCommsContext(),
++    helem = 2,
++    zelem = 12,
++    z_sfc_max = 2000,
++    enable_mask = false,
++) where {FT}
++    hdomain = Domains.SphereDomain(FT(6.371e6))
++    hmesh = Meshes.EquiangularCubedSphere(hdomain, helem)
++    htopology = Topologies.Topology2D(context, hmesh)
++    hspace = Spaces.SpectralElementSpace2D(htopology, Quadratures.GLL{3}(); enable_mask)
++    vdomain = Domains.IntervalDomain(
++        Geometry.ZPoint{FT}(0),
++        Geometry.ZPoint{FT}(3e4);
++        boundary_names = (:bottom, :top),
++    )
++    vmesh =
++        Meshes.IntervalMesh(
++            vdomain,
++            Meshes.ExponentialStretching(FT(7.5e3));
++            nelems = zelem,
++        )
++    vtopology = Topologies.IntervalTopology(
++        ClimaComms.SingletonCommsContext(ClimaComms.device(context)),
++        vmesh,
++    )
++    z_sfc = map(Fields.coordinate_field(hspace)) do coord
++        T = typeof(coord.lat)
++        Geometry.ZPoint(
++            T(z_sfc_max) * exp(-((coord.lat / T(25))^2 + (coord.long / T(40))^2)),
++        )
++    end
++    grid = ClimaCore.Grids.ExtrudedFiniteDifferenceGrid(
++        Spaces.grid(hspace),
++        ClimaCore.Grids.FiniteDifferenceGrid(vtopology),
++        Hypsography.LinearAdaption(z_sfc),
++    )
++    return (
++        Spaces.CenterExtrudedFiniteDifferenceSpace(grid),
++        Spaces.FaceExtrudedFiniteDifferenceSpace(grid),
++        hspace,
++    )
++end
++
+ function SphereSpectralElementSpace(
+     ::Type{FT};
+     context = ClimaComms.SingletonCommsContext(),
 diff --git a/ClimaCore.jl/test/runtests.jl b/ClimaCore.jl-mod/test/runtests.jl
-index a29d1b2..4e70715 100644
+index a29d1b2..69107cf 100644
 --- a/ClimaCore.jl/test/runtests.jl
 +++ b/ClimaCore.jl-mod/test/runtests.jl
-@@ -201,6 +201,7 @@ unit_tests = [
-     UnitTest("GPU - cuda"                               ,"gpu/cuda.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
-     UnitTest("GPU - compiler stress regression"         ,"gpu/compiler_stress_regression.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
-     UnitTest("GPU - kernel renaming"                    ,"gpu/kernel_renaming.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
-+    UnitTest("GPU - automatic register cap"             ,"gpu/auto_register_cap.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
-     UnitTest("GPU - data"                               ,"DataLayouts/gpu_cuda.jl"; meta = :gpu_only, tier = :gpu, subsystem = :gpu),
-     UnitTest("DataLayouts - CUDA threadblocks"          ,"DataLayouts/gpu_cuda_threadblocks.jl"; meta = :gpu_only, tier = :gpu, subsystem = :datalayouts),
-     UnitTest("Spaces - CUDA extruded spaces"            ,"Spaces/extruded_cuda.jl"; meta = :gpu_only, tier = :gpu, subsystem = :spaces),
+@@ -121,6 +121,7 @@ unit_tests = [
+     UnitTest("FD ops - tensor"                          ,"Operators/finitedifference/unit_tensor.jl"; tier = :unit, subsystem = :operators, slow = true), # largest instrumented compile peak; the coverage job cannot afford it
+     UnitTest("FD ops - boundary symmetry"               ,"Operators/finitedifference/unit_boundary_symmetry.jl"; tier = :unit, subsystem = :operators),
+     UnitTest("FD ops - upwind schemes"                  ,"Operators/finitedifference/unit_upwind_schemes.jl"; tier = :unit, subsystem = :operators),
++    UnitTest("FD ops - FCT operators"                   ,"Operators/finitedifference/unit_fct_operators.jl"; tier = :unit, subsystem = :operators),
+     UnitTest("FD ops - inference"                       ,"Operators/finitedifference/inference_finitedifference.jl"; meta = :cpu_only, tier = :inference, subsystem = :operators),
+     UnitTest("FD ops - inference examples"              ,"Operators/finitedifference/inference_examples.jl"; tier = :inference, subsystem = :operators),
+     UnitTest("FD ops - column conv"                     ,"Operators/finitedifference/conv_column.jl"; tier = :conv, subsystem = :operators),
+@@ -154,6 +155,9 @@ unit_tests = [
+     UnitTest("MatrixFields - indexing"                  ,"MatrixFields/unit_field_matrix_indexing.jl"; tier = :unit, subsystem = :matrixfields, slow = true), # +1.5 GiB instrumented peak on the coverage job
+     UnitTest("MatrixFields - operator matrices"         ,"MatrixFields/unit_operator_matrices.jl"; tier = :unit, subsystem = :matrixfields, slow = true), # 4.3 min
+     UnitTest("MatrixFields - mat mul recursion"         ,"MatrixFields/unit_matrix_multiplication_recursion.jl"; tier = :unit, subsystem = :matrixfields),
++    UnitTest("ColumnSolvers - implicit diffusion"       ,"ColumnSolvers/unit_column_diffusion.jl"; tier = :unit, subsystem = :matrixfields),
++    UnitTest("ColumnSolvers - implicit transport"       ,"ColumnSolvers/unit_column_transport.jl"; tier = :unit, subsystem = :matrixfields),
++    UnitTest("ColumnSolvers - zero-allocation solves"   ,"ColumnSolvers/allocs_column_solvers.jl"; meta = :cpu_only, tier = :allocs, subsystem = :matrixfields),
+ 
+     # Hypsography
+     UnitTest("Hypsography - 2d"                         ,"Hypsography/unit_hypsography_2d.jl"; tier = :unit, subsystem = :hypsography),

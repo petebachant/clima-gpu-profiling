@@ -200,8 +200,9 @@ stages:
       --dep ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml --dep
       ClimaCoupler.jl/experiments/AMIP/code_loading.jl --dep ClimaCore.jl/ext
       --dep ClimaCore.jl/src --dep ClimaCore.jl/lib --dep ClimaAtmos.jl/src
-      --dep ClimaAtmos.jl/toml --dep .calkit/env-locks/clima --
-      scripts/run-julia-script.sh --project=ClimaCoupler.jl/experiments/AMIP
+      --dep ClimaAtmos.jl/toml --dep .calkit/env-locks/clima --option --gpus=1
+      --option --time=180 -- scripts/run-julia-script.sh
+      --project=ClimaCoupler.jl/experiments/AMIP
       ClimaCoupler.jl/experiments/AMIP/run_simulation.jl --config_file
       ClimaCoupler.jl/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
       --job_id gpu_amip_progedmf_1M_land_he16_baseline
