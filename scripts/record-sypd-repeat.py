@@ -28,6 +28,16 @@ import sys
 from pathlib import Path
 
 OUT = Path("results/sypd-repeats.json")
+
+# Pairs kept in the record but left out of every group statistic, keyed on
+# run_id. Only for a run whose own repeat shows it measured the machine rather
+# than the code; the reason is stored on the pair.
+EXCLUDED = {
+    "1714b652be57": (
+        "mod arm ran several times slower per step than its own forced repeat "
+        "of the same commit on the same GPU; host contention, not the treatment"
+    ),
+}
 LOGS = {arm: Path(f".calkit/scheduler/logs/amip-{arm}.out") for arm in ("baseline", "mod")}
 NULL = Path("results/null-record/summary.json")
 CENSUS = Path("results/null-census.json")
@@ -166,7 +176,10 @@ def main():
 
     groups = {}
     for p in doc["pairs"]:
-        groups.setdefault(p["diff_digest"], []).append(p)
+        if p["run_id"] in EXCLUDED:
+            p["excluded"] = EXCLUDED[p["run_id"]]
+        else:
+            groups.setdefault(p["diff_digest"], []).append(p)
         if p.get("gpus_by_arm") is None:
             # An older pair recorded before the assignment was being kept. Its
             # logs are long overwritten, but the commit that holds them is
