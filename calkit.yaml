@@ -907,8 +907,9 @@ pipeline:
       # code fixed: compile several times slower, runtime unchanged. Also
       # records the baseline profile that ran slow and made the toolchain look
       # faster, read back from the DVC cache by the hash 9a5face recorded.
-      # Reads the standing nsys and AMIP pairs, so freeze it on main once
-      # tagged.
+      # Reads the standing nsys and AMIP pairs, which the next pass replaces,
+      # so it is frozen on main and live at meas/2026-12-14-gpu-toolchain.
+      frozen: true
     step-breakdown:
       # Frozen 2026-11-03: two 90-minute reservations per pass for a
       # measurement no live claim rests on. The CUDA-event breakdown answered
