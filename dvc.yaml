@@ -1096,3 +1096,25 @@ stages:
     frozen: true
     desc: Automatically generated from the 'order-and-cap/values' stage in
       calkit.yaml. Changes made here will be overwritten.
+  gpu-toolchain/values:
+    cmd: calkit xenv -n py --no-check -- python
+      .calkit/markdown/docs/experiments/gpu-toolchain.md/values.py
+    deps:
+      - .calkit/markdown/docs/experiments/gpu-toolchain.md/values.py
+      - results/nsys/baseline.sqlite
+      - results/nsys/mod.sqlite
+      - .calkit/scheduler/logs/baseline-nsys.out
+      - .calkit/scheduler/logs/mod-nsys.out
+      - .calkit/scheduler/logs/amip-baseline.out
+      - .calkit/scheduler/logs/amip-mod.out
+      - results/amip-answer-diff.json
+      - results/sypd-repeats.json
+      - ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml
+      - ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml
+      - .calkit/env-locks/py
+    outs:
+      - results/docs/gpu-toolchain.json:
+          cache: false
+          persist: false
+    desc: Automatically generated from the 'gpu-toolchain/values' stage in
+      calkit.yaml. Changes made here will be overwritten.

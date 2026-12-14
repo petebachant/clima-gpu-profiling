@@ -35,7 +35,7 @@ OUT = Path("results/sypd-repeats.json")
 EXCLUDED = {
     "1714b652be57": (
         "mod arm ran several times slower per step than its own forced repeat "
-        "of the same commit on the same GPU; host contention, not the treatment"
+        "of the same commit on the same GPU; it measured the machine, not the treatment"
     ),
 }
 LOGS = {arm: Path(f".calkit/scheduler/logs/amip-{arm}.out") for arm in ("baseline", "mod")}

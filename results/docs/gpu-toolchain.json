@@ -1,0 +1,178 @@
+{
+  "manifest": {
+    "n_differing": 21,
+    "versions": {
+      "CUDA": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      },
+      "CUDACore": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      },
+      "CUDATools": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      },
+      "CUDA_Compiler_jll": {
+        "baseline": "0.6.8+0",
+        "mod": "0.6.9+0"
+      },
+      "CUDA_Driver_jll": {
+        "baseline": "13.5.0+1",
+        "mod": "13.5.1+0"
+      },
+      "CUDA_Runtime_jll": {
+        "baseline": "0.25.0+3",
+        "mod": "0.26.2+0"
+      },
+      "CUPTI": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      },
+      "GPUCompiler": {
+        "baseline": "2.26.0",
+        "mod": "2.29.0"
+      },
+      "LLVM": {
+        "baseline": "10.8.2",
+        "mod": "10.11.0"
+      },
+      "LLVMDowngrader_jll": {
+        "baseline": "absent",
+        "mod": "0.13.0+0"
+      },
+      "LLVMExtra_jll": {
+        "baseline": "0.0.61+0",
+        "mod": "0.0.62+0"
+      },
+      "LMDB": {
+        "baseline": "3.0.1",
+        "mod": "3.0.2"
+      },
+      "LMDB_jll": {
+        "baseline": "1.0.3+0",
+        "mod": "1.0.4+0"
+      },
+      "NVML": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      },
+      "NVPTX_LLVM_Backend_jll": {
+        "baseline": "23.1.2+3",
+        "mod": "23.1.2+4"
+      },
+      "NVVM": {
+        "baseline": "absent",
+        "mod": "0.1.1"
+      },
+      "cuBLAS": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      },
+      "cuFFT": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      },
+      "cuRAND": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      },
+      "cuSOLVER": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      },
+      "cuSPARSE": {
+        "baseline": "6.5.1",
+        "mod": "6.6.0"
+      }
+    }
+  },
+  "device": {
+    "baseline_s": 22.92642833,
+    "mod_s": 22.909319484,
+    "launches_baseline": 151428,
+    "launches_mod": 151428,
+    "unpaired": 0,
+    "top10_max_abs_change_pct": 1.467797296277815,
+    "change_pct": -0.07462499502206277
+  },
+  "gpus": {
+    "baseline_nsys": "0",
+    "mod_nsys": "0"
+  },
+  "slow": {
+    "device_s": 27.266766225,
+    "vs_repeat_pct": 18.931592102030667,
+    "mod_vs_slow_pct": 15.980797667912674,
+    "median_ratio_top50": 1.1902511917441396,
+    "share_within_3pct": 0.6995401311600637,
+    "broadcast_ratio": 1.0841240844347533,
+    "top": [
+      {
+        "kernel": "`field_matrix_solve`",
+        "ratio": 1.2000435763932165
+      },
+      {
+        "kernel": "`update_advection_jacobian`",
+        "ratio": 1.2248210790970817
+      },
+      {
+        "kernel": "`set_environment_1m_tendency`",
+        "ratio": 1.2304886310877887
+      },
+      {
+        "kernel": "`edmfx_sgs_vertical_advection_tendency`",
+        "ratio": 1.2066766314763429
+      },
+      {
+        "kernel": "`update_sgs_advection_jacobian`",
+        "ratio": 1.1920414425407293
+      }
+    ],
+    "gpu": "1",
+    "span_over_steady": 1.184162185542857
+  },
+  "check": {
+    "baseline_span_over_steady": 0.9965327780142857,
+    "mod_span_over_steady": 0.978215076968421
+  },
+  "compile": {
+    "first_step_baseline_s": 807.03559,
+    "first_step_mod_s": 3273.22942,
+    "setup_baseline_s": 639.1,
+    "setup_mod_s": 710.7,
+    "amip_first_step_baseline_s": 749.6,
+    "amip_first_step_mod_s": 3426.0,
+    "first_step_ratio": 4.055867498978577
+  },
+  "amip": {
+    "sypd_baseline": 1.4905727454500852,
+    "sypd_mod": 1.46149095162461,
+    "sypd_change_pct": -1.9510482741782513,
+    "dt_s": 120.0,
+    "steady_baseline_s": 0.19444444444444445,
+    "steady_mod_s": 0.19791666666666666,
+    "extra_first_step_min": 44.60666666666667
+  },
+  "excluded": {
+    "sypd": 0.24612242935572,
+    "step_s": 1.3348726,
+    "reason": "mod arm ran several times slower per step than its own forced repeat of the same commit on the same GPU; it measured the machine, not the treatment"
+  },
+  "history": {
+    "n_nontoolchain_vs_2026_12_12": 20,
+    "n_runs": 18,
+    "ratio_min": 0.811388774047847,
+    "ratio_max": 1.0612068960761905,
+    "steady_2026_12_11_s": 0.23125,
+    "steady_2026_12_12_s": 0.19642857142857142,
+    "first_step_2026_12_11_s": 816.4309300000001,
+    "first_step_2026_12_12_s": 3759.72163
+  },
+  "answers": {
+    "compared": 80,
+    "identical": 80,
+    "bitwise": true
+  }
+}

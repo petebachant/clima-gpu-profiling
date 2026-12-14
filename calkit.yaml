@@ -206,6 +206,28 @@ questions:
       explanation: The figures the document renders, from the NaN-checked rerun's log and the
         snapshots of the unchecked one.
       git_ref: wip/2026-12-08-lie-split
+  - question: Does the newer GPU toolchain (CUDA.jl 6.6, GPUCompiler 2.29) make AMIP faster?
+    answer: 'No. With model code fixed it takes {compile_ratio:.1f}x as long to compile the first
+      step and then steps at {steady_mod:.3f} s against {steady_base:.3f} s, with bitwise identical
+      answers; the {slow_gap:.0f}% device saving the first profile pair showed came from a baseline
+      profile that ran slow.'
+    evidence:
+    - kind: document
+      path: docs/experiments/gpu-toolchain.md
+      section: The profile that ran slow
+      explanation: How the slow profile differed from its repeat, and the check against the
+        unprofiled steady state that exposed it.
+      git_ref: meas/2026-12-14-gpu-toolchain
+    - kind: result
+      path: results/docs/gpu-toolchain.json
+      values:
+        compile_ratio: compile.first_step_ratio
+        steady_mod: amip.steady_mod_s
+        steady_base: amip.steady_baseline_s
+        slow_gap: slow.mod_vs_slow_pct
+      explanation: The figures the document renders, from the repeated nsys pair, the AMIP pair
+        and the slow profile read back from the DVC cache.
+      git_ref: meas/2026-12-14-gpu-toolchain
 
 tables:
   - path: results/top-kernels.csv
@@ -877,6 +899,16 @@ pipeline:
       # which holds whichever arm pair profiled last. Re-measure by checking
       # those two branches back in and tagging, not by thawing this.
       frozen: true
+    gpu-toolchain:
+      kind: markdown
+      target_path: docs/experiments/gpu-toolchain.md
+      environment: py
+      # CUDA.jl 6.6 / GPUCompiler 2.29 against coupler main's toolchain, model
+      # code fixed: compile several times slower, runtime unchanged. Also
+      # records the baseline profile that ran slow and made the toolchain look
+      # faster, read back from the DVC cache by the hash 9a5face recorded.
+      # Reads the standing nsys and AMIP pairs, so freeze it on main once
+      # tagged.
     step-breakdown:
       # Frozen 2026-11-03: two 90-minute reservations per pass for a
       # measurement no live claim rests on. The CUDA-event breakdown answered
