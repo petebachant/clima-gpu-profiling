@@ -37,15 +37,29 @@ from pathlib import Path
 RESULTS = Path("results/ncu")
 OUT = Path("results/kernel-resources.csv")
 
-# Metric name in the ncu export -> column name here.
+# (section, metric name) in the ncu export -> column name here. The section
+# is needed because "Memory Throughput" appears twice, as % and as GB/s.
+SOL = "GPU Speed Of Light Throughput"
 METRICS = {
-    "Registers Per Thread": "registers",
-    "Local Memory Spilling Requests": "spill_requests",
-    "Local Memory Spilling Request Overhead": "spill_overhead_pct",
-    "Stack Size": "stack_bytes",
-    "Block Limit Registers": "block_limit_registers",
-    "Achieved Occupancy": "achieved_occupancy_pct",
-    "Theoretical Occupancy": "theoretical_occupancy_pct",
+    ("Launch Statistics", "Registers Per Thread"): "registers",
+    ("Memory Workload Analysis", "Local Memory Spilling Requests"): "spill_requests",
+    ("Memory Workload Analysis", "Local Memory Spilling Request Overhead"): "spill_overhead_pct",
+    ("Launch Statistics", "Stack Size"): "stack_bytes",
+    ("Occupancy", "Block Limit Registers"): "block_limit_registers",
+    ("Occupancy", "Achieved Occupancy"): "achieved_occupancy_pct",
+    ("Occupancy", "Theoretical Occupancy"): "theoretical_occupancy_pct",
+    (SOL, "Duration"): "duration_us",
+    (SOL, "Compute (SM) Throughput"): "sm_throughput_pct",
+    (SOL, "Memory Throughput"): "memory_throughput_pct",
+    (SOL, "DRAM Throughput"): "dram_throughput_pct",
+    ("Compute Workload Analysis", "Executed Ipc Active"): "ipc_active",
+    ("Compute Workload Analysis", "Issue Slots Busy"): "issue_slots_busy_pct",
+    ("Scheduler Statistics", "No Eligible"): "no_eligible_pct",
+    ("Warp State Statistics", "Warp Cycles Per Issued Instruction"): "cycles_per_issue",
+    ("Warp State Statistics", "Avg. Active Threads Per Warp"): "active_threads_per_warp",
+    ("Instruction Statistics", "Executed Instructions"): "executed_instructions",
+    ("Memory Workload Analysis", "L1/TEX Hit Rate"): "l1_hit_pct",
+    ("Memory Workload Analysis", "L2 Hit Rate"): "l2_hit_pct",
 }
 
 
@@ -71,7 +85,7 @@ def load(tag):
                 "block": row["Block Size"],
             },
         )
-        metric = METRICS.get(row["Metric Name"])
+        metric = METRICS.get((row["Section Name"], row["Metric Name"]))
         if metric is not None:
             rec[metric] = row["Metric Value"]
     return out
