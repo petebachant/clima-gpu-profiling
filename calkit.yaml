@@ -412,29 +412,32 @@ pipeline:
       # now that the fold is upstream, so re-running this pair would replace a
       # table showing 255 -> 153 registers and 41.65% -> 0% spill with a table of
       # zeros, at the cost of about three GPU hours.
-      frozen: true
+      #
+      # Thawed 2026-12-15 and retargeted at the three hottest kernels on the
+      # 12-14 stack (fused column solve, advection Jacobian, 1M environment
+      # tendency), whose stall reasons decide whether any of them is worth a
+      # refactor. The mod arm carries the 64-register solver cap, so the solve
+      # rows also read achieved occupancy at 80 vs 64 registers.
+      frozen: false
       kind: shell-script
       environment: clima
       script_path: scripts/run-ncu.sh
       args:
         - results/ncu/baseline
-        # Line-number-agnostic so the filter survives edits above the
-        # call site (which renumber the kernel, e.g. L1024 -> L1045).
-        # Still pinned to this function + file in the baseline tree. It
-        # also matches the cheaper sibling set_microphysics_tendency_cache
-        # kernel in this file; the compare-kernels notebook selects the
-        # hottest, so the report stays valid. If launch-count no longer
-        # captures enough of the hot kernel, raise it.
+        # Function names only, so the filter matches both arms and survives
+        # line renumbering. About 17 matched launches per step (7 solves,
+        # 4 Jacobians, 6 tendencies): skip two steps, profile two. Quoted by
+        # hand because calkit quotes only args that contain whitespace.
         - --kernel-name
-        - regex:set_microphysics_tendency_cache__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L[0-9]+
+        - "'regex:(field_matrix_solve|update_advection_jacobian|set_environment_1m_tendency)__FILE_'"
         - --project
         - ClimaCoupler.jl/experiments/AMIP
         - --config
         - ClimaCoupler.jl/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
         - --launch-skip
-        - "3"
+        - "34"
         - --launch-count
-        - "6"
+        - "34"
       inputs:
         - scripts/run.jl
         - ClimaCoupler.jl/src
@@ -473,7 +476,13 @@ pipeline:
       # now that the fold is upstream, so re-running this pair would replace a
       # table showing 255 -> 153 registers and 41.65% -> 0% spill with a table of
       # zeros, at the cost of about three GPU hours.
-      frozen: true
+      #
+      # Thawed 2026-12-15 and retargeted at the three hottest kernels on the
+      # 12-14 stack (fused column solve, advection Jacobian, 1M environment
+      # tendency), whose stall reasons decide whether any of them is worth a
+      # refactor. The mod arm carries the 64-register solver cap, so the solve
+      # rows also read achieved occupancy at 80 vs 64 registers.
+      frozen: false
       kind: shell-script
       environment: clima
       script_path: scripts/run-ncu.sh
@@ -486,23 +495,20 @@ pipeline:
           - --time=120
       args:
         - results/ncu/mod
-        # Line-number-agnostic so the filter survives edits above the
-        # call site (which renumber the kernel, e.g. L1024 -> L1045).
-        # Still pinned to this function + file in the mod tree. It also
-        # matches the cheaper sibling set_microphysics_tendency_cache
-        # kernel in this file; the compare-kernels notebook selects the
-        # hottest, so the report stays valid. If launch-count no longer
-        # captures enough of the hot kernel, raise it.
+        # Function names only, so the filter matches both arms and survives
+        # line renumbering. About 17 matched launches per step (7 solves,
+        # 4 Jacobians, 6 tendencies): skip two steps, profile two. Quoted by
+        # hand because calkit quotes only args that contain whitespace.
         - --kernel-name
-        - regex:set_microphysics_tendency_cache__FILE_ClimaAtmos_jl_mod_src_cache_microphysics_cache_jl_L[0-9]+
+        - "'regex:(field_matrix_solve|update_advection_jacobian|set_environment_1m_tendency)__FILE_'"
         - --project
         - ClimaCoupler.jl-mod/experiments/AMIP
         - --config
         - ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
         - --launch-skip
-        - "3"
+        - "34"
         - --launch-count
-        - "6"
+        - "34"
       inputs:
         - scripts/run.jl
         - ClimaCoupler.jl-mod/src

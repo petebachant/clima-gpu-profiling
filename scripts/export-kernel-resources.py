@@ -65,9 +65,7 @@ def load(tag):
                 # The path differs between arms only by the `-mod` suffix on the
                 # package directory; the line number is held separately because
                 # it legitimately differs and so cannot identify the kernel.
-                "file": re.sub(r"_L\d+$", "", src).replace(
-                    "ClimaAtmos_jl_mod", "ClimaAtmos_jl"
-                ),
+                "file": re.sub(r"_L\d+$", "", src).replace("_jl_mod_", "_jl_"),
                 "line": line.group(1) if line else "",
                 "grid": row["Grid Size"],
                 "block": row["Block Size"],
@@ -145,15 +143,18 @@ def main():
 
     # Nsight Compute numbers the launches it profiles in execution order and both
     # arms run the same config, so launch i is the same broadcast in both. The
-    # guard is that its function and GRID agree; the BLOCK is allowed to differ,
-    # because ClimaCore sizes it from the register count, which is the treatment.
+    # guard is that its function and file agree, and its grid too unless the
+    # register count differs, since ClimaCore sizes block and grid from it.
     if set(base) != set(mod):
         sys.exit(
             f"arms profiled different launches: baseline {sorted(base)},"
             f" mod {sorted(mod)}; the table cannot be paired"
         )
     for i in sorted(base):
-        for field in ("fn", "file", "grid"):
+        fields = ["fn", "file"]
+        if base[i].get("registers") == mod[i].get("registers"):
+            fields.append("grid")
+        for field in fields:
             if base[i][field] != mod[i][field]:
                 sys.exit(
                     f"launch {i} is not the same kernel in both arms:"
