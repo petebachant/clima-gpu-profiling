@@ -13,9 +13,20 @@ are about to rely on. The file is long, so grep it --- for the metric, for the
 subsystem, and for the word "wrong" or "unsupported", since its corrections are
 written as corrections.
 
-Device-side numbers from nsys (kernel times, launch counts) are trustworthy.
-Host-side numbers from nsys (idle, gaps between kernels) are not a model of the
-real run. Wall-clock questions are answered by the unprofiled AMIP stages.
+Device-side numbers from nsys (kernel times, launch counts) are trustworthy as
+measurements of the run that produced them. Host-side numbers from nsys (idle,
+gaps between kernels) are not a model of the real run. Wall-clock questions are
+answered by the unprofiled AMIP stages.
+
+That qualifier is new and it matters. On 2026-12-14 one baseline profile ran
+slow across nearly every kernel, and against it a runtime-neutral toolchain
+update read as a large, uniform device saving that a repeat of the profile
+withdrew (`docs/experiments/gpu-toolchain.md`). A uniform shift that moves
+every kernel alike, whatever its register count, is the shape of a slow run,
+not of a treatment. Before quoting a device diff, compare each arm's kernel
+span per step with its unprofiled AMIP steady-state step time; the document's
+values block computes both, and an arm outside the historical band gets its
+profile repeated before the diff is believed.
 
 ## Numbers in prose must be injected, not typed
 

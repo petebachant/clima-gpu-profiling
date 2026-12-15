@@ -4182,3 +4182,34 @@ Jacobian row to `update_jacobian!` while this stack names the launch after the
 function that issues it, and a name match against the table's spelling found
 nothing and said nothing. Assert that every row of a borrowed table matches
 something before drawing a conclusion from the match.
+
+## 8y. One profile of a pair can run slow (2026-12-14)
+
+Section 2b-i's rule --- kernel times from nsys are trustworthy, the gaps between
+them are not --- held for every pass until this one, and it is still right about
+what a kernel time measures. What it does not promise is that the run measured
+was representative. A baseline profile ran slow across nearly the whole kernel
+inventory, and the newer GPU toolchain in the other arm then read as a large
+uniform device saving. A forced repeat of the baseline profile on the same
+commit brought it level with the toolchain arm, and the unprofiled AMIP pair
+had shown no saving all along. The figures, and the check that caught it, are
+in `docs/experiments/gpu-toolchain.md`.
+
+The evidence that made the saving convincing was all consistent with a slow
+run, and none of it could tell the two apart. Same-register and
+changed-register kernels moving alike rules out occupancy, but a lower clock
+moves them alike too. The arms running on different GPUs was read as ruling out
+one device's clocks, when one device's run was exactly what differed. And an
+earlier pass had shown a similar drop in `main`, which turned out to belong to
+other packages. Three agreeing observations from one profile are one
+observation.
+
+The guard is to read each profile against its own arm's unprofiled run rather
+than only against the other profile. Kernel span per step and the AMIP stage's
+steady-state step time agree closely on every earlier pass; the slow profile was
+the only one outside that band. When a treatment's device saving is not echoed
+by the unprofiled steady state, suspect the profile before the wall clock.
+
+The toolchain itself turned out to cost several times the first-step compile
+time for no runtime change and bitwise-identical answers, so CUDA.jl 6.6 is not
+a lever for this benchmark.
