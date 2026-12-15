@@ -40,6 +40,8 @@ OUT = Path("results/kernel-resources.csv")
 # (section, metric name) in the ncu export -> column name here. The section
 # is needed because "Memory Throughput" appears twice, as % and as GB/s.
 SOL = "GPU Speed Of Light Throughput"
+US_PER = {"ns": 1e-3, "nsecond": 1e-3, "us": 1.0, "usecond": 1.0,
+          "ms": 1e3, "msecond": 1e3, "s": 1e6, "second": 1e6}
 METRICS = {
     ("Launch Statistics", "Registers Per Thread"): "registers",
     ("Memory Workload Analysis", "Local Memory Spilling Requests"): "spill_requests",
@@ -88,6 +90,10 @@ def load(tag):
         metric = METRICS.get((row["Section Name"], row["Metric Name"]))
         if metric is not None:
             rec[metric] = row["Metric Value"]
+            # Nsight Compute picks a duration unit per launch, us or ms.
+            if metric == "duration_us":
+                scale = US_PER[row["Metric Unit"]]
+                rec[metric] = f"{num(row['Metric Value']) * scale:.3f}"
     return out
 
 

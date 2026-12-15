@@ -201,10 +201,10 @@ stages:
       --dep .calkit/env-locks/clima --out results/ncu/baseline.ncu-rep --out 
       results/ncu/baseline-details.csv -- scripts/run-ncu.sh 
       results/ncu/baseline --kernel-name 
-      regex:set_microphysics_tendency_cache__FILE_ClimaAtmos_jl_src_cache_microphysics_cache_jl_L[0-9]+
+      'regex:(field_matrix_solve|update_advection_jacobian|set_environment_1m_tendency)__FILE_'
       --project ClimaCoupler.jl/experiments/AMIP --config 
       ClimaCoupler.jl/config/benchmark_configs/amip_progedmf_1m_land_he16.yml 
-      --launch-skip 3 --launch-count 6
+      --launch-skip 34 --launch-count 34
     deps:
     - path: .calkit/env-locks/clima
       hash: md5
@@ -213,14 +213,14 @@ stages:
       nfiles: 1
     - path: ClimaAtmos.jl/src
       hash: md5
-      md5: 431fd2335741fa04aba32ffd6dc5d856.dir
-      size: 2701770
-      nfiles: 178
+      md5: 5649439c4cb37a5380e00cae34d61120.dir
+      size: 2947710
+      nfiles: 183
     - path: ClimaCore.jl/ext
       hash: md5
-      md5: 5ac678f472b18ca44fc137187cd7c1e8.dir
-      size: 224115
-      nfiles: 26
+      md5: 2704e1fdac31a8a6e6799ea5fbbf8e6a.dir
+      size: 221051
+      nfiles: 23
     - path: ClimaCore.jl/lib
       hash: md5
       md5: ba183d6eaf377641eb71bec5e068bd3a.dir
@@ -228,13 +228,13 @@ stages:
       nfiles: 24
     - path: ClimaCore.jl/src
       hash: md5
-      md5: ec0d4ed69dc1baaf23247802b1776c65.dir
-      size: 1476629
-      nfiles: 105
+      md5: cc364f568487e273c519ef3dac3e4e26.dir
+      size: 1621314
+      nfiles: 107
     - path: ClimaCoupler.jl/config/atmos_configs/climaatmos_progedmf_1m.yml
       hash: md5
-      md5: 66e9712dfb39a09d73ab08e096b614db
-      size: 1114
+      md5: 816cb76d463875ec6caa76e6ccbee763
+      size: 1069
     - path: 
         ClimaCoupler.jl/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
       hash: md5
@@ -242,16 +242,16 @@ stages:
       size: 855
     - path: ClimaCoupler.jl/experiments/AMIP/Manifest-v1.13.toml
       hash: md5
-      md5: 801a7ed5285a22f63c77d3c1b4952785
-      size: 139639
+      md5: 6bab03ea05f2ed220c90ea6c148f0142
+      size: 135020
     - path: ClimaCoupler.jl/experiments/AMIP/code_loading.jl
       hash: md5
       md5: c84c1d820efdb3c8305bce06460d15d1
       size: 889
     - path: ClimaCoupler.jl/src
       hash: md5
-      md5: 8175d14b441b725ab7b1e68604ad0136.dir
-      size: 331248
+      md5: 31d972200d55e637c502121e898e217d.dir
+      size: 356121
       nfiles: 22
     - path: scripts/run-ncu.sh
       hash: md5
@@ -264,16 +264,16 @@ stages:
     outs:
     - path: .calkit/scheduler/logs/baseline-ncu.out
       hash: md5
-      md5: 82a922613bc7bf4703531f8344f6ecce
-      size: 51673
+      md5: 73f546f33e407cc01a6a072c120dc92c
+      size: 63373
     - path: results/ncu/baseline-details.csv
       hash: md5
-      md5: 0b3cbcabbcc90b4c798a8fbcaae708c2
-      size: 148393
+      md5: febc3bdb36b2df3ce31cb7c4b0fc45b7
+      size: 908302
     - path: results/ncu/baseline.ncu-rep
       hash: md5
-      md5: 583534a6cbc08291f2ba26ec6220255e
-      size: 14341394
+      md5: 16e9a7d2a59e9076525e3ddb1b0d9264
+      size: 146657798
   summarize:
     cmd: calkit xenv -n py --no-check -- python scripts/summarize.py
     deps:
@@ -323,10 +323,10 @@ stages:
       results/ncu/mod.ncu-rep --out results/ncu/mod-details.csv --option 
       --gpus=1 --option --time=120 -- scripts/run-ncu.sh results/ncu/mod 
       --kernel-name 
-      regex:set_microphysics_tendency_cache__FILE_ClimaAtmos_jl_mod_src_cache_microphysics_cache_jl_L[0-9]+
+      'regex:(field_matrix_solve|update_advection_jacobian|set_environment_1m_tendency)__FILE_'
       --project ClimaCoupler.jl-mod/experiments/AMIP --config 
       ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
-      --launch-skip 3 --launch-count 6
+      --launch-skip 34 --launch-count 34
     deps:
     - path: .calkit/env-locks/clima
       hash: md5
@@ -335,14 +335,14 @@ stages:
       nfiles: 1
     - path: ClimaAtmos.jl-mod/src
       hash: md5
-      md5: 431fd2335741fa04aba32ffd6dc5d856.dir
-      size: 2701770
-      nfiles: 178
+      md5: 5649439c4cb37a5380e00cae34d61120.dir
+      size: 2947710
+      nfiles: 183
     - path: ClimaCore.jl-mod/ext
       hash: md5
-      md5: 5ac678f472b18ca44fc137187cd7c1e8.dir
-      size: 224115
-      nfiles: 26
+      md5: 2704e1fdac31a8a6e6799ea5fbbf8e6a.dir
+      size: 221051
+      nfiles: 23
     - path: ClimaCore.jl-mod/lib
       hash: md5
       md5: ba183d6eaf377641eb71bec5e068bd3a.dir
@@ -350,13 +350,13 @@ stages:
       nfiles: 24
     - path: ClimaCore.jl-mod/src
       hash: md5
-      md5: ec0d4ed69dc1baaf23247802b1776c65.dir
-      size: 1476629
-      nfiles: 105
+      md5: 4445427c4f844e767d57fcc9ff7dc50e.dir
+      size: 1621314
+      nfiles: 107
     - path: ClimaCoupler.jl-mod/config/atmos_configs/climaatmos_progedmf_1m.yml
       hash: md5
-      md5: 66e9712dfb39a09d73ab08e096b614db
-      size: 1114
+      md5: 816cb76d463875ec6caa76e6ccbee763
+      size: 1069
     - path: 
         ClimaCoupler.jl-mod/config/benchmark_configs/amip_progedmf_1m_land_he16.yml
       hash: md5
@@ -364,16 +364,16 @@ stages:
       size: 855
     - path: ClimaCoupler.jl-mod/experiments/AMIP/Manifest-v1.13.toml
       hash: md5
-      md5: 15f62060eba963817bee4af7e3e51817
-      size: 139651
+      md5: 997073959749e3af5490c6f21429dce2
+      size: 135032
     - path: ClimaCoupler.jl-mod/experiments/AMIP/code_loading.jl
       hash: md5
       md5: c84c1d820efdb3c8305bce06460d15d1
       size: 889
     - path: ClimaCoupler.jl-mod/src
       hash: md5
-      md5: 8175d14b441b725ab7b1e68604ad0136.dir
-      size: 331248
+      md5: 31d972200d55e637c502121e898e217d.dir
+      size: 356121
       nfiles: 22
     - path: scripts/run-ncu.sh
       hash: md5
@@ -386,16 +386,16 @@ stages:
     outs:
     - path: .calkit/scheduler/logs/mod-ncu.out
       hash: md5
-      md5: e1ea6bcc0d85a63f8c2e96fd14ccad79
-      size: 51738
+      md5: e5b09750ca35cd5ea4ff951d44b22982
+      size: 63553
     - path: results/ncu/mod-details.csv
       hash: md5
-      md5: da4fe1bfcc1d54190e168e6cb7babfc5
-      size: 150639
+      md5: a5e28b610129522fbfee20312c2087c6
+      size: 925015
     - path: results/ncu/mod.ncu-rep
       hash: md5
-      md5: eddc1d5fac9573bf506ec4e3c004a06d
-      size: 12678434
+      md5: 8ed447b2120b196484c0443982a40c0a
+      size: 146743090
   amip-baseline:
     cmd: calkit scheduler batch --name amip-baseline --environment clima --dep 
       RRTMGP.jl/src --dep RRTMGP.jl/ext --dep 
@@ -701,37 +701,37 @@ stages:
       nfiles: 5
     - path: .calkit/scheduler/logs/baseline-ncu.out
       hash: md5
-      md5: 82a922613bc7bf4703531f8344f6ecce
-      size: 51673
+      md5: 73f546f33e407cc01a6a072c120dc92c
+      size: 63373
     - path: .calkit/scheduler/logs/mod-ncu.out
       hash: md5
-      md5: e1ea6bcc0d85a63f8c2e96fd14ccad79
-      size: 51738
+      md5: e5b09750ca35cd5ea4ff951d44b22982
+      size: 63553
     - path: results/ncu/baseline-details.csv
       hash: md5
-      md5: 0b3cbcabbcc90b4c798a8fbcaae708c2
-      size: 148393
+      md5: febc3bdb36b2df3ce31cb7c4b0fc45b7
+      size: 908302
     - path: results/ncu/baseline.ncu-rep
       hash: md5
-      md5: 583534a6cbc08291f2ba26ec6220255e
-      size: 14341394
+      md5: 16e9a7d2a59e9076525e3ddb1b0d9264
+      size: 146657798
     - path: results/ncu/mod-details.csv
       hash: md5
-      md5: da4fe1bfcc1d54190e168e6cb7babfc5
-      size: 150639
+      md5: a5e28b610129522fbfee20312c2087c6
+      size: 925015
     - path: results/ncu/mod.ncu-rep
       hash: md5
-      md5: eddc1d5fac9573bf506ec4e3c004a06d
-      size: 12678434
+      md5: 8ed447b2120b196484c0443982a40c0a
+      size: 146743090
     - path: scripts/export-kernel-resources.py
       hash: md5
-      md5: 8e36580cb954a1f7f8ec485927e1df10
-      size: 8994
+      md5: 507ef1fd22dbbd06637f8826f2b23226
+      size: 10527
     outs:
     - path: results/kernel-resources.csv
       hash: md5
-      md5: da4a20b0f8ca7c2125636fe4fec9111b
-      size: 1270
+      md5: 6b2fa76e4abef1eb3f1236b3399f3dcd
+      size: 11604
   record-treatment:
     cmd: calkit xenv -n py --no-check -- python scripts/record-treatment.py
     deps:

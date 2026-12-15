@@ -417,8 +417,9 @@ pipeline:
       # 12-14 stack (fused column solve, advection Jacobian, 1M environment
       # tendency), whose stall reasons decide whether any of them is worth a
       # refactor. The mod arm carries the 64-register solver cap, so the solve
-      # rows also read achieved occupancy at 80 vs 64 registers.
-      frozen: false
+      # rows also read achieved occupancy at 80 vs 64 registers. Re-frozen
+      # once both arms ran at 89fe086.
+      frozen: true
       kind: shell-script
       environment: clima
       script_path: scripts/run-ncu.sh
@@ -481,8 +482,9 @@ pipeline:
       # 12-14 stack (fused column solve, advection Jacobian, 1M environment
       # tendency), whose stall reasons decide whether any of them is worth a
       # refactor. The mod arm carries the 64-register solver cap, so the solve
-      # rows also read achieved occupancy at 80 vs 64 registers.
-      frozen: false
+      # rows also read achieved occupancy at 80 vs 64 registers. Re-frozen
+      # once both arms ran at 89fe086.
+      frozen: true
       kind: shell-script
       environment: clima
       script_path: scripts/run-ncu.sh
