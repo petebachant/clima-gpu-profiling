@@ -7,14 +7,14 @@
     "output/gpu_amip_progedmf_1M_land_he16/artifacts/sypd.txt": {
       "bytes": 19,
       "cached_as": "results/upstream-baseline/sypd.txt",
-      "sha256": "1e7b5fe487cd579c1803d4191dbb2a5869082e56faa182a8684892b5d7cd5f47",
-      "value": 0.4111463888000944
+      "sha256": "c3d8ff78b60b089f78e68a6d63722ec1a916962ed65080e5d1c9d80304c233fc",
+      "value": 0.5447119994439851
     },
     "output/gpu_amip_progedmf_1M_land_he16/artifacts/walltime_per_step.txt": {
       "bytes": 11,
       "cached_as": "results/upstream-baseline/walltime_per_step.txt",
-      "sha256": "834e7107f591ca10cc01465bc751ebd9d444cef630f14ec420861ddf5837cd78",
-      "value": 0.19977197
+      "sha256": "9be1948a368a15eedfc84ce1a55c7093bcdb2d8b6c55bd470b22a45c83b242e6",
+      "value": 0.15078707
     }
   },
   "artifacts_available": 9,
@@ -22,7 +22,7 @@
   "branch": "main",
   "build": {
     "branch": "main",
-    "commit": "f12ce7bb798f945deeac80d16fe30db579b51dcd",
+    "commit": "3b6ccf7bb133cf6f0f1844d2fdee70edb32b0498",
     "config": {
       "BENCHMARK_CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/benchmark_configs",
       "CONFIG_PATH": ".buildkite/perf/ClimaCoupler.jl/config/nightly_configs"
@@ -31,27 +31,67 @@
       "COUPLER_COMMIT": "ff8318886e257c33b864b09c540f74f718ebcd58",
       "UPSTREAM_PACKAGES": "ClimaAtmos ClimaCore ClimaTimeSteppers Thermodynamics ClimaLand SurfaceFluxes RRTMGP"
     },
-    "finished_at": "2026-12-12T22:53:42.697Z",
+    "finished_at": "2026-12-16T09:15:03.931Z",
     "meta_data": {
-      "baseline_sypd": "0.4111463888000944",
-      "buildkite:git:commit": "commit f12ce7bb798f945deeac80d16fe30db579b51dcd\nAuthor:     Nat Efrat-Henrici <60049837+nefrathenrici@users.noreply.github.com>\nAuthorDate: Sat Dec 12 20:07:20 2026 +0000\nCommit:     GitHub <noreply@github.com>\nCommitDate: Sat Dec 12 20:07:20 2026 +0000\n\n    Remove NullBroadcasted usage and NullBroadcasts dependency (#5049)\n"
+      "baseline_sypd": "0.5447119994439851",
+      "buildkite:git:commit": "commit 3b6ccf7bb133cf6f0f1844d2fdee70edb32b0498\nAuthor:     Tapio Schneider <tapio@caltech.edu>\nAuthorDate: Wed Dec 16 08:10:18 2026 +0000\nCommit:     GitHub <noreply@github.com>\nCommitDate: Wed Dec 16 08:10:18 2026 +0000\n\n    Replace implicit column tendencies with post-ARK Lie-split column physics (#4993)\n    \n    * Replace implicit column tendencies with post-ARK Lie-split column physics\n    \n    Move implicit vertical scalar transport, vertical diffusion, PROPHET\n    two-stream EDMFX updraft solves, prognostic TKE, and coupled 0M/1M/2M\n    microphysics and sedimentation into post-ARK Lie-split column operators\n    run via ClimaTimeSteppers.LieTrotterGodunov, leaving only the vertical\n    acoustic-gravity wave core inside each ARK or Rosenbrock implicit stage.\n    \n    Key changes:\n    - Pure wave-core implicit stage with exact BlockArrowheadSolve,\n      fused impenetrable boundary velocities, Rosenbrock (SSPKnoth) support,\n      default update_constrain_state_every = \"step\" (rejecting non-\"step\"\n      cadences with post-ARK non-equilibrium/constrained water transport or\n      edmfx_filter, while keeping PrescribedFlow stage cadence and running\n      prescribe_flow! before post-ARK microphysics), Smagorinsky stage-cache\n      refresh across all axes, explicit-RK guard without PrescribedFlow, and\n      an explicit error if post_ark_step! is called without binding the\n      integrator cache.\n    - Post-ARK vertical scalar transport reconstructing DSS-consistent\n      step-integrated vertical mass fluxes (backward-Euler donor-cell\n      M-matrix + stretched-grid third-order upwind + Zalesak FCT), skipping\n      \u03c1tke when prognostic_tke is false and deferring all grid-mean scalars\n      to the EDMF substeps in unified PrognosticEDMFX mode.\n    - Level-parallel foreach_column turbulence and two-stream EDMFX solvers:\n      implicit Robin drag in standalone and coupled runs (writing back and\n      substep-averaging the realized surface stress in sfc_conditions.\u03c1_flux_u\u2095),\n      harmonic updraft diffusivity, implicit quadratic u3 solve, Patankar\n      convergence detrainment with conditional diagonal-cap pass, implicit\n      l_mix(e^{n+1}) TKE dissipation via pre-bracketed damped Newton,\n      donor-scaled blended cloud diffusion, draft-free exact \u03c1 reconstruction\n      and borrow-synced \u03c1q_tot/\u03c1 updates, and optional 2-step conservative\n      strictly-downward water repair (DownwardColumnWaterRepair / nothing:\n      downward \u03c1q_tot borrowing + local phase change).\n    - Coupled unbounded-Courant top-down 0M/1M/2M microphysics and\n      sedimentation sweeps with FixedDensityEnergy in the EDMF environment,\n      level-parallel active-column prescan with IJHMask compaction,\n      independent dt_microphysics_substep (default 180 s) and\n      dt_physics_substep (default 90 s), and default\n      microphysics_max_latent_heating_rate = inf.\n    - Opt-in realized per-operator tendency diagnostics (tn_<field>_<process>),\n      model/config consistency guards, documentation updates, and unit/GPU\n      verification suites.\n    \n    * Update AMIP and sphere default configs (ARS343, 360 s / 180 s dt, 1 h NOGW)\n    \n    * Improve numerics suite substep handling, noise floors, and water/column checks\n    \n    - Include dt_microphysics_substep in refine_with_dt and cap substep\n      keys (dt_physics_substep, dt_microphysics_substep) at their configured\n      or default values during dt refinement so coarse runs never lengthen\n      substeps past defaults; use default_config() consistently.\n    - Add noise-floor abs_tol thresholds on convergence, Newton, Float32,\n      mean-state, and rest-state adjustment gates, and pass noise = 1e-11\n      to observed_order so absent or roundoff-level fields report NaN\n      instead of bogus convergence orders or WORSE verdicts.\n    - Add grid-mean water non-negativity metrics (min_q_tot, min_q_vap,\n      min_condensate) and gates to convergence and robustness analyses.\n    - Floor grid-mean vertical velocity scale (f.u\u2083.1) at 1e-2 m/s in 1D\n      column convergence metrics.\n    - Spin up convergence start states at spinup_dt = 5 s so rigid-lid\n      columns damp high-frequency vertical acoustic modes before the short\n      convergence windows.\n    - Format huge relative_change ratios in scientific notation and label\n      Newton columns relative to the default Newton iteration count.\n"
     },
-    "number": 1030,
+    "number": 1035,
     "state": "passed",
     "toolchain": "climacommon/2026_11_06-1.13.3",
-    "web_url": "https://buildkite.com/clima/climaatmos-end-to-end-performance/builds/1030"
+    "web_url": "https://buildkite.com/clima/climaatmos-end-to-end-performance/builds/1035"
   },
-  "fetched_at": "2026-12-14T23:08:09+00:00",
+  "fetched_at": "2026-12-16T20:14:40+00:00",
   "implied_timestep_s": 30.0,
   "pipeline": "climaatmos-end-to-end-performance",
   "requested_commit": null,
   "series": [
     {
-      "commit": "7fe7536d1",
+      "commit": "42f2cef1b",
       "finished_at": "",
-      "number": 1031,
+      "number": 1036,
       "state": "running",
       "sypd": null,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "3b6ccf7bb",
+      "finished_at": "2026-12-16",
+      "number": 1035,
+      "state": "passed",
+      "sypd": 0.5447119994439851,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "bf9a38017",
+      "finished_at": "2026-12-16",
+      "number": 1034,
+      "state": "passed",
+      "sypd": 0.41255358980949386,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "55881e8cc",
+      "finished_at": "2026-12-16",
+      "number": 1033,
+      "state": "passed",
+      "sypd": 0.4143114629784147,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "50dc336bf",
+      "finished_at": "2026-12-16",
+      "number": 1032,
+      "state": "passed",
+      "sypd": 0.41324683706810195,
+      "toolchain": "climacommon/2026_11_06-1.13.3"
+    },
+    {
+      "commit": "7fe7536d1",
+      "finished_at": "2026-12-15",
+      "number": 1031,
+      "state": "passed",
+      "sypd": 0.41743258380197373,
       "toolchain": "climacommon/2026_11_06-1.13.3"
     },
     {
@@ -805,46 +845,6 @@
       "state": "passed",
       "sypd": 0.31928400225820547,
       "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "437e9bd6e",
-      "finished_at": "2026-10-29",
-      "number": 339,
-      "state": "passed",
-      "sypd": 0.31883205244844093,
-      "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "78abddd6d",
-      "finished_at": "2026-10-28",
-      "number": 337,
-      "state": "passed",
-      "sypd": 0.3364208452477731,
-      "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "a9b625900",
-      "finished_at": "2026-10-28",
-      "number": 336,
-      "state": "passed",
-      "sypd": 0.36845284579162996,
-      "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "06a936167",
-      "finished_at": "2026-10-28",
-      "number": 335,
-      "state": "passed",
-      "sypd": 0.30227835145441484,
-      "toolchain": "climacommon/2025_05_15"
-    },
-    {
-      "commit": "452114392",
-      "finished_at": "2026-10-27",
-      "number": 331,
-      "state": "passed",
-      "sypd": 0.2971252096952931,
-      "toolchain": "climacommon/2025_05_15"
     }
   ],
   "series_stats": {
@@ -858,11 +858,11 @@
       "toolchain": "climacommon/2026_11_06-1.13.3"
     },
     "current_toolchain_latest": {
-      "commit": "f12ce7bb7",
-      "finished_at": "2026-12-12",
-      "number": 1030,
+      "commit": "3b6ccf7bb",
+      "finished_at": "2026-12-16",
+      "number": 1035,
       "state": "passed",
-      "sypd": 0.4111463888000944,
+      "sypd": 0.5447119994439851,
       "toolchain": "climacommon/2026_11_06-1.13.3"
     },
     "excluded_as_excursions": 13,
@@ -947,10 +947,10 @@
       }
     ],
     "median_sypd": 0.25686737350549743,
-    "moved_pct_on_current_toolchain": 73.09,
-    "moved_pct_since": 31.82,
+    "moved_pct_on_current_toolchain": 129.32,
+    "moved_pct_since": 74.65,
     "passed_in_series": 81,
-    "passed_on_current_toolchain": 52,
+    "passed_on_current_toolchain": 57,
     "reference_build": {
       "commit": "f11199042",
       "finished_at": "2026-11-24",

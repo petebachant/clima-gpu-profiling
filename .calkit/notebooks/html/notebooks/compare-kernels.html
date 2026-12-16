@@ -8469,13 +8469,13 @@ Top 5 kernels in modified (by total time):
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>      4.28 s  [ 840 invocations] field_matrix_solve__FILE_ClimaCore_jl_mod_src_MatrixFields_field_matrix_solver_jl_L185
-      2.30 s  [ 480 invocations] update_advection_jacobian__FILE_ClimaAtmos_jl_mod_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L992
+<pre>      4.13 s  [ 840 invocations] field_matrix_solve__FILE_ClimaCore_jl_mod_src_MatrixFields_field_matrix_solver_jl_L185
       2.12 s  [ 720 invocations] set_environment_1m_tendency__FILE_ClimaAtmos_jl_mod_src_cache_microphysics_cache_jl_L1420
-   873.50 ms  [ 480 invocations] edmfx_sgs_vertical_advection_tendency__FILE_ClimaAtmos_jl_mod_src_prognostic_equations_advection_jl_L426
-   854.40 ms  [ 480 invocations] update_sgs_advection_jacobian__FILE_ClimaAtmos_jl_mod_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L2432
+   873.87 ms  [ 480 invocations] edmfx_sgs_vertical_advection_tendency__FILE_ClimaAtmos_jl_mod_src_prognostic_equations_advection_jl_L426
+   848.47 ms  [ 480 invocations] update_sgs_advection_jacobian__FILE_ClimaAtmos_jl_mod_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L2461
+   777.30 ms  [2400 invocations] _FILE_ClimaAtmos_jl_mod_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1125
 Selected baseline kernel: field_matrix_solve__FILE_ClimaCore_jl_src_MatrixFields_field_matrix_solver_jl_L185 (total=4.28 s)
-Selected modified kernel: field_matrix_solve__FILE_ClimaCore_jl_mod_src_MatrixFields_field_matrix_solver_jl_L185 (total=4.28 s, score=0.976)
+Selected modified kernel: field_matrix_solve__FILE_ClimaCore_jl_mod_src_MatrixFields_field_matrix_solver_jl_L185 (total=4.13 s, score=0.976)
 </pre>
 </div>
 </div>
@@ -8559,36 +8559,36 @@ KERNEL: field_matrix_solve__FILE_ClimaCore_jl_src_MatrixFields_field_matrix_solv
 <th>1</th>
 <td>Total Duration</td>
 <td>4.28 s</td>
-<td>4.28 s</td>
-<td>+0.05%</td>
+<td>4.13 s</td>
+<td>-3.38%</td>
 </tr>
 <tr>
 <th>2</th>
 <td>Mean Duration</td>
 <td>5.09 ms</td>
-<td>5.10 ms</td>
-<td>+0.05%</td>
+<td>4.92 ms</td>
+<td>-3.38%</td>
 </tr>
 <tr>
 <th>3</th>
 <td>Median Duration</td>
 <td>8.83 ms</td>
-<td>8.83 ms</td>
-<td>+0.01%</td>
+<td>8.54 ms</td>
+<td>-3.30%</td>
 </tr>
 <tr>
 <th>4</th>
 <td>Min Duration</td>
 <td>69.82 µs</td>
-<td>69.57 µs</td>
-<td>-0.37%</td>
+<td>69.60 µs</td>
+<td>-0.32%</td>
 </tr>
 <tr>
 <th>5</th>
 <td>Max Duration</td>
 <td>10.63 ms</td>
-<td>10.65 ms</td>
-<td>+0.14%</td>
+<td>10.21 ms</td>
+<td>-3.98%</td>
 </tr>
 <tr>
 <th>6</th>
@@ -8671,8 +8671,8 @@ KERNEL: field_matrix_solve__FILE_ClimaCore_jl_src_MatrixFields_field_matrix_solv
 <th>17</th>
 <td>Local Memory Total (bytes)</td>
 <td>176,947,200</td>
-<td>127,401,984</td>
-<td>-28.00%</td>
+<td>176,947,200</td>
+<td>—</td>
 </tr>
 <tr>
 <th>18</th>
@@ -8691,7 +8691,7 @@ KERNEL: field_matrix_solve__FILE_ClimaCore_jl_src_MatrixFields_field_matrix_solv
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>
 ============================================================================================================================================
-⚠️  Modified version is 0.05% SLOWER (mean duration)
+✅ Modified version is 3.38% FASTER (mean duration)
 ============================================================================================================================================
 </pre>
 </div>
@@ -9047,24 +9047,18 @@ KERNEL: field_matrix_solve__FILE_ClimaCore_jl_src_MatrixFields_field_matrix_solv
 <pre>
 Total Profiling Duration:
   Baseline: 23.25 s
-  Modified: 23.23 s
-  ✅ Modified run is 0.09% SHORTER overall
-</pre>
-</div>
-</div>
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>
+  Modified: 21.83 s
+  ✅ Modified run is 6.14% SHORTER overall
+
 Total GPU Kernel Time:
   Baseline: 22.93 s
-  Modified: 22.91 s
-  Change: -0.07%
+  Modified: 21.47 s
+  Change: -6.36%
 
 CPU/Sync Overhead (Total Duration - GPU Time):
   Baseline: 326.00 ms
-  Modified: 323.29 ms
-  ✅ Modified has 0.83% LESS overhead
+  Modified: 358.32 ms
+  ⚠️  Modified has 9.91% MORE overhead
 </pre>
 </div>
 </div>
@@ -9074,7 +9068,28 @@ CPU/Sync Overhead (Total Duration - GPU Time):
 <pre>
 Kernel Count Comparison:
   Baseline: 381 unique kernels
-  Modified: 381 unique kernels
+  Modified: 382 unique kernels
+
+⚠️  9 NEW kernels in modified:
+    + _FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1125
+    + fill_jacobian_updraft_velocity__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L2210
+    + update_advection_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1061
+    + update_advection_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1160
+    + update_advection_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1251
+    + update_diffusion_and_sgs_mass_flux_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1815
+    + update_sedimentation_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1451
+    + update_sgs_advection_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L2461
+    + update_sgs_u__and__a_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L2978
+
+✅ 8 kernels REMOVED in modified:
+    - fill_jacobian_updraft_velocity__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L2181
+    - update_advection_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1131
+    - update_advection_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1222
+    - update_advection_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L992
+    - update_diffusion_and_sgs_mass_flux_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1786
+    - update_sedimentation_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L1422
+    - update_sgs_advection_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L2432
+    - update_sgs_u__and__a_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equations_implicit_manual_sparse_jacobian_jl_L2949
 </pre>
 </div>
 </div>
@@ -9095,30 +9110,30 @@ Kernel Family Analysis (by name pattern):
 
   Pattern: 'set_prognostic_edmf_precomputed_quantities'
     Invocations:    240 →    240 (+0.0%)
-    Total time:    13.08 ms →   13.07 ms (-0.1%)
+    Total time:    13.08 ms →   13.10 ms (+0.2%)
 
   Pattern: 'microphysics'
     Invocations:  10120 →  10120 (+0.0%)
-    Total time:      4.74 s →     4.72 s (-0.3%)
+    Total time:      4.74 s →     4.73 s (-0.0%)
 
   Pattern: 'precipitation'
     Invocations:   2640 →   2640 (+0.0%)
-    Total time:   852.20 ms →  852.54 ms (+0.0%)
+    Total time:   852.20 ms →  851.70 ms (-0.1%)
 
   Pattern: 'tendency'
     Invocations:  15464 →  15464 (+0.0%)
-    Total time:      7.03 s →     7.03 s (-0.0%)
+    Total time:      7.03 s →     7.03 s (+0.0%)
 
   Pattern: 'implicit'
-    Invocations:  10560 →  10560 (+0.0%)
-    Total time:      6.93 s →     6.92 s (-0.2%)
+    Invocations:  10560 →  12960 (+22.7%)
+    Total time:      6.93 s →     5.62 s (-18.9%)
 </pre>
 </div>
 </div>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=2a7afda0">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=9b567ea4">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -9130,7 +9145,7 @@ microphysics kernel, while every other kernel is unchanged. Exported to
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=e2b348c1">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=b8280849">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -9289,7 +9304,13 @@ microphysics kernel, while every other kernel is unchanged. Exported to
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>paired 381 exactly, 0 by rank; 0 baseline-only and 0 mod-only rows left unpaired
+<pre>paired 373 exactly, 5 by rank; 3 baseline-only and 4 mod-only rows left unpaired
+paired by rank:
+  update_sgs_advection_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equat rank 0
+  update_diffusion_and_sgs_mass_flux_jacobian__FILE_ClimaAtmos_jl_src_pr rank 0
+  update_sgs_u__and__a_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equat rank 0
+  update_sedimentation_jacobian__FILE_ClimaAtmos_jl_src_prognostic_equat rank 0
+  fill_jacobian_updraft_velocity__FILE_ClimaAtmos_jl_src_prognostic_equa rank 0
 Wrote 20 rows to ../results/top-kernels.csv
 </pre>
 </div>
@@ -9328,160 +9349,160 @@ Wrote 20 rows to ../results/top-kernels.csv
 <td>field_matrix_solve__FILE_ClimaCore_jl_src_Matr...</td>
 <td>exact</td>
 <td>4279.143</td>
-<td>4281.151</td>
-<td>0.047</td>
+<td>4134.467</td>
+<td>-3.381</td>
+</tr>
+<tr>
+<th>378</th>
+<td>update_advection_jacobian__FILE_ClimaAtmos_jl_...</td>
+<td>baseline only</td>
+<td>2301.467</td>
+<td>NaN</td>
+<td>NaN</td>
 </tr>
 <tr>
 <th>1</th>
-<td>update_advection_jacobian__FILE_ClimaAtmos_jl_...</td>
-<td>exact</td>
-<td>2301.467</td>
-<td>2303.035</td>
-<td>0.068</td>
-</tr>
-<tr>
-<th>2</th>
 <td>set_environment_1m_tendency__FILE_ClimaAtmos_j...</td>
 <td>exact</td>
 <td>2116.788</td>
-<td>2120.695</td>
-<td>0.185</td>
+<td>2116.596</td>
+<td>-0.009</td>
 </tr>
 <tr>
-<th>3</th>
+<th>2</th>
 <td>edmfx_sgs_vertical_advection_tendency__FILE_Cl...</td>
 <td>exact</td>
 <td>872.755</td>
-<td>873.502</td>
-<td>0.086</td>
+<td>873.874</td>
+<td>0.128</td>
 </tr>
 <tr>
-<th>4</th>
+<th>373</th>
 <td>update_sgs_advection_jacobian__FILE_ClimaAtmos...</td>
-<td>exact</td>
+<td>rank</td>
 <td>847.604</td>
-<td>854.397</td>
-<td>0.801</td>
+<td>848.468</td>
+<td>0.102</td>
 </tr>
 <tr>
-<th>5</th>
+<th>381</th>
+<td>_FILE_ClimaAtmos_jl_src_prognostic_equations_i...</td>
+<td>mod only</td>
+<td>NaN</td>
+<td>777.303</td>
+<td>NaN</td>
+</tr>
+<tr>
+<th>3</th>
 <td>set_precipitation_velocities__FILE_ClimaAtmos_...</td>
 <td>exact</td>
 <td>755.555</td>
-<td>755.857</td>
-<td>0.040</td>
+<td>755.065</td>
+<td>-0.065</td>
 </tr>
 <tr>
-<th>6</th>
+<th>374</th>
 <td>update_diffusion_and_sgs_mass_flux_jacobian__F...</td>
-<td>exact</td>
+<td>rank</td>
 <td>695.114</td>
-<td>693.186</td>
-<td>-0.277</td>
+<td>693.379</td>
+<td>-0.250</td>
 </tr>
 <tr>
-<th>7</th>
+<th>4</th>
 <td>edmfx_entr_and_mass_flux_tendency__FILE_ClimaA...</td>
 <td>exact</td>
 <td>669.169</td>
-<td>664.489</td>
-<td>-0.699</td>
+<td>669.590</td>
+<td>0.063</td>
 </tr>
 <tr>
-<th>8</th>
+<th>5</th>
 <td>update_implicit_microphysics_jacobian__FILE_Cl...</td>
 <td>exact</td>
 <td>541.111</td>
-<td>533.169</td>
-<td>-1.468</td>
+<td>541.164</td>
+<td>0.010</td>
 </tr>
 <tr>
-<th>9</th>
+<th>6</th>
 <td>edmfx_sgs_diffusive_flux_tendency__FILE_ClimaA...</td>
 <td>exact</td>
 <td>480.651</td>
-<td>480.879</td>
-<td>0.047</td>
+<td>480.722</td>
+<td>0.015</td>
 </tr>
 <tr>
-<th>10</th>
+<th>7</th>
 <td>sedimentation_rate_pair__FILE_ClimaAtmos_jl_sr...</td>
 <td>exact</td>
 <td>441.503</td>
-<td>441.740</td>
-<td>0.054</td>
+<td>441.348</td>
+<td>-0.035</td>
 </tr>
 <tr>
-<th>11</th>
+<th>8</th>
 <td>predict_sgs_tracers__FILE_ClimaAtmos_jl_src_pr...</td>
 <td>exact</td>
 <td>412.363</td>
-<td>412.258</td>
-<td>-0.025</td>
+<td>412.422</td>
+<td>0.014</td>
 </tr>
 <tr>
-<th>12</th>
+<th>9</th>
 <td>set_prognostic_edmf_nonequilibrium_quantities_...</td>
 <td>exact</td>
 <td>383.856</td>
-<td>383.393</td>
-<td>-0.121</td>
+<td>383.803</td>
+<td>-0.014</td>
 </tr>
 <tr>
-<th>13</th>
+<th>10</th>
 <td>implicit_vertical_transport_tendency__FILE_Cli...</td>
 <td>exact</td>
 <td>363.583</td>
-<td>363.415</td>
-<td>-0.046</td>
+<td>363.354</td>
+<td>-0.063</td>
 </tr>
 <tr>
-<th>14</th>
+<th>11</th>
 <td>horizontal_advection_tendency__FILE_ClimaAtmos...</td>
 <td>exact</td>
 <td>348.461</td>
-<td>348.635</td>
-<td>0.050</td>
+<td>348.728</td>
+<td>0.076</td>
 </tr>
 <tr>
-<th>15</th>
+<th>12</th>
 <td>_set_covariance_cache_loop__FILE_ClimaAtmos_jl...</td>
 <td>exact</td>
 <td>332.354</td>
-<td>332.665</td>
-<td>0.094</td>
+<td>332.103</td>
+<td>-0.075</td>
 </tr>
 <tr>
-<th>16</th>
+<th>13</th>
 <td>set_updraft_microphysics_tendency_cache__FILE_...</td>
 <td>exact</td>
 <td>306.460</td>
-<td>307.430</td>
-<td>0.317</td>
+<td>306.426</td>
+<td>-0.011</td>
 </tr>
 <tr>
-<th>17</th>
+<th>375</th>
 <td>update_sgs_u__and__a_jacobian__FILE_ClimaAtmos...</td>
-<td>exact</td>
+<td>rank</td>
 <td>303.727</td>
-<td>301.342</td>
-<td>-0.785</td>
+<td>303.710</td>
+<td>-0.006</td>
 </tr>
 <tr>
-<th>18</th>
+<th>14</th>
 <td>group_solve_CUDA_(FluxLW&lt;Float32, Int32Array&lt;F...</td>
 <td>exact</td>
 <td>281.087</td>
-<td>294.252</td>
-<td>4.684</td>
-</tr>
-<tr>
-<th>19</th>
-<td>edmfx_sgs_diffusive_flux_tendency__FILE_ClimaA...</td>
-<td>exact</td>
-<td>279.791</td>
-<td>279.171</td>
-<td>-0.222</td>
+<td>280.659</td>
+<td>-0.152</td>
 </tr>
 </tbody>
 </table>
