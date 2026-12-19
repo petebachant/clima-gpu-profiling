@@ -72,7 +72,13 @@ def load(tag):
         sys.exit(f"missing {path}; run the ncu stages first")
     out = {}
     for row in csv.DictReader(path.open()):
-        fn, _, src = row["Kernel Name"].partition("__FILE_")
+        # A kernel launched from a closure has no function name, so its name
+        # starts at `_FILE_` with no `__FILE_` separator to split on.
+        name = row["Kernel Name"]
+        if name.startswith("_FILE_"):
+            fn, src = "", name[len("_FILE_"):]
+        else:
+            fn, _, src = name.partition("__FILE_")
         line = re.search(r"_L(\d+)$", src)
         rec = out.setdefault(
             int(row["ID"]),
